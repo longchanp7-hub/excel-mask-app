@@ -1,7 +1,7 @@
 name: Prototype checks
 on:
   push:
-    branches: [prototype-v1, fix-csv-encoding, fix-csv-format, main]
+    branches: [prototype-v1, fix-csv-encoding, fix-csv-format, flexible-table-import, main]
   workflow_dispatch:
 permissions:
   contents: read
