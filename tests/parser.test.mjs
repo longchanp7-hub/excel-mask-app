@@ -53,7 +53,7 @@ export async function runParserTests(){
  };
  check(numberFormatType(0)==='general'&&numberFormatType(2)==='number'&&numberFormatType(14)==='date','built-in format classification');
  check(numberFormatType(164,'"¥"#,##0;[Red]("¥"#,##0)')==='number'&&numberFormatType(164,'[$-411]yyyy"年"m"月"d"日"')==='date','limited currency and Japanese date formats');
- check(['0%','0.00E+00','# ?/?','0,','00000','"SECRET_ITEM"','0;0;"SECRET"','0"kg"'].every(code=>numberFormatType(164,code)==='unsupported'),'semantic custom formats are not guessed');
+ check(['0%','0.00E+00','# ?/?','0,','00000','"SECRET_ITEM"','0;0;"SECRET"','0;0','0;+0','0"kg"'].every(code=>numberFormatType(164,code)==='unsupported'),'semantic custom formats are not guessed');
  check(checkXMLBudget('<?xml version="1.0"?><r a="a>b"><!-- <fake> --><![CDATA[<fake>]]><x/></r>').elements===2,'XML budget handles quotes comments and CDATA');
  await rejects(()=>checkXMLBudget('<x>'.repeat(XML_BUDGET.depth+1)+'</x>'.repeat(XML_BUDGET.depth+1)),'deep XML rejected',/深すぎ/);
  await rejects(()=>checkXMLBudget('<r>'+'<x/>'.repeat(XML_BUDGET.elements)+'</r>'),'wide XML rejected',/項目数/);

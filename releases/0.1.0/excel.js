@@ -172,8 +172,13 @@ export function numberFormatType(id,code){
  const number=/^(?:[$¥￥€£円]\s*)?(?:0|#,##0)(?:\.[0#]{1,8})?(?:\s*[$¥￥€£円])?$/;
  const valid=sections.every((section,index)=>{
   let s=section.trim();
-  if(index===1){if(s.startsWith("-")||s.startsWith("+"))s=s.slice(1);else if(s.startsWith("(")&&s.endsWith(")"))s=s.slice(1,-1)}
-  return number.test(s.trim());
+  if(index===1){
+   s=s.replace(/^([$¥￥€£円])-/,"-$1");
+   if(s.startsWith("-"))s=s.slice(1);
+   else if(s.startsWith("(")&&s.endsWith(")"))s=s.slice(1,-1);
+   else return false;
+  }
+  return (s.match(/[$¥￥€£円]/g)||[]).length<=1&&number.test(s.trim());
  });
  return valid?"number":"unsupported";
 }
@@ -206,6 +211,7 @@ function workbookStyles(parts,rels){
   const apply=xf.getAttribute("applyNumberFormat");
   if(apply!==null&&!["0","1","false","true"].includes(apply))return "unsupported";
   if((apply==="0"||apply==="false")&&own!==inherited)return "unsupported";
+  if(apply===null&&inherited!=="general"&&own!==inherited)return "unsupported";
   return own;
  });
 }

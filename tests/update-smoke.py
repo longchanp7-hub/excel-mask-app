@@ -145,7 +145,9 @@ def run():
                     return json.load(response)["value"]
             except urllib.error.HTTPError as error:
                 value = json.load(error).get("value", {})
-                raise RuntimeError(value.get("error", "webdriver error")) from None
+                kind = value.get("error", "webdriver error")
+                detail = "" if kind == "unexpected alert open" else ": " + value.get("message", "")[:1000]
+                raise RuntimeError(kind + detail) from None
 
         def wd(method, path="", data=None):
             return http(method, "/session/" + session + path, data)
@@ -290,6 +292,9 @@ def run():
 
             tab_a = new_tab(app_url)
             app_ready()
+            if os.environ.get("REVIEW_SCREENSHOTS") == "1":
+                encoded=cdp("Page.captureScreenshot",{"format":"png","captureBeyondViewport":False})["data"]
+                print("REVIEW_SCREENSHOT short-idle",encoded,flush=True)
             wait(lambda: sw_state().get("active") == "activated", "initial SW activation")
             # The app deliberately does not claim its first, uncontrolled page.
             wd("POST", "/refresh", {})
@@ -370,6 +375,14 @@ def run():
                 "offline": False, "latency": 0, "downloadThroughput": -1, "uploadThroughput": -1,
             })
             print(f"PASS {passed} update and multi-tab checks", flush=True)
+        except Exception:
+            if session and os.environ.get("REVIEW_SCREENSHOTS") == "1":
+                try:
+                    encoded=cdp("Page.captureScreenshot",{"format":"png","captureBeyondViewport":False})["data"]
+                    print("REVIEW_SCREENSHOT update-failure",encoded,flush=True)
+                except Exception:
+                    pass
+            raise
         finally:
             if session:
                 try:
