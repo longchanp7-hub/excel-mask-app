@@ -1,0 +1,191 @@
+"""Browser smoke test: only synthetic fixtures, no external AI, no dependencies."""
+import datetime, json, os, shutil, socket, subprocess, tempfile, threading, time, urllib.error, urllib.request, zipfile
+from functools import partial
+from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
+from pathlib import Path
+from xml.sax.saxutils import escape
+
+ROOT = Path(__file__).resolve().parents[1]
+PREFIX = "/excel-mask-app/"
+CANARIES = ["TEST_SECRET_ORG", "TEST_SECRET_ITEM", "TEST_SECRET_NOTE", "TEST_SECRET_HIDDEN", "TEST_SECRET_FILENAME"]
+requests = []
+class Handler(SimpleHTTPRequestHandler):
+    def do_GET(self):
+        requests.append(("GET", self.path))
+        if not self.path.startswith(PREFIX):
+            self.send_error(404); return
+        self.path = "/" + self.path[len(PREFIX):]
+        super().do_GET()
+    def do_HEAD(self):
+        requests.append(("HEAD", self.path))
+        if not self.path.startswith(PREFIX):
+            self.send_error(404); return
+        self.path = "/" + self.path[len(PREFIX):]
+        super().do_HEAD()
+    def do_POST(self):
+        requests.append(("POST", self.path)); self.send_error(405)
+    def log_message(self, *args): pass
+
+NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+P = "http://schemas.openxmlformats.org/package/2006/relationships"
+C = "http://schemas.openxmlformats.org/package/2006/content-types"
+def fixture(path, hidden=False, missing_formula=False):
+    def inline(ref, text):
+        return f'<c r="{ref}" t="inlineStr"><is><t>{escape(text)}</t></is></c>'
+    def number(ref, text):
+        return f'<c r="{ref}"><v>{text}</v></c>'
+    headers = ["日付","取引先","品目","数量","単価","金額","備考","口座番号"]
+    first = "".join(inline(chr(65+i)+"1",v) for i,v in enumerate(headers))
+    serial = (datetime.date(2026,11,1)-datetime.date(1899,12,30)).days
+    second = number("A2",serial) + '<c r="B2" t="s"><v>0</v></c>' + inline("C2","TEST_SECRET_ITEM") + number("D2",2) + number("E2",1250) + ('<c r="F2"><f>D2*E2</f></c>' if missing_formula else '<c r="F2"><f>D2*E2</f><v>2500</v></c>') + inline("G2","TEST_SECRET_NOTE") + inline("H2","00001234")
+    hidden_row = ' hidden="1"' if hidden else ''
+    parts = {
+        "[Content_Types].xml": f'<Types xmlns="{C}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/></Types>',
+        "_rels/.rels": f'<Relationships xmlns="{P}"><Relationship Id="rId1" Type="{R}/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+        "xl/workbook.xml": f'<workbook xmlns="{NS}" xmlns:r="{R}"><sheets><sheet name="架空明細" sheetId="1" r:id="rId1"/><sheet name="TEST_SECRET_HIDDEN" sheetId="2" state="hidden" r:id="rId2"/></sheets></workbook>',
+        "xl/_rels/workbook.xml.rels": f'<Relationships xmlns="{P}"><Relationship Id="rId1" Type="{R}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="{R}/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Type="{R}/sharedStrings" Target="sharedStrings.xml"/></Relationships>',
+        "xl/sharedStrings.xml": f'<sst xmlns="{NS}"><si><r><t>TEST_SECRET_</t></r><r><t>ORG</t></r></si></sst>',
+        "xl/worksheets/sheet1.xml": f'<worksheet xmlns="{NS}"><sheetData><row r="1">{first}</row><row r="2"{hidden_row}>{second}</row></sheetData></worksheet>',
+        "xl/worksheets/sheet2.xml": f'<worksheet xmlns="{NS}"><sheetData><row r="1">{inline("A1","TEST_SECRET_HIDDEN")}</row></sheetData></worksheet>'
+    }
+    with zipfile.ZipFile(path,"w",compression=zipfile.ZIP_DEFLATED) as z:
+        for name, content in parts.items(): z.writestr(name,content.encode("utf-8"))
+
+def wait(fn, label, timeout=20):
+    limit=time.monotonic()+timeout
+    while time.monotonic()<limit:
+        try:
+            v=fn()
+            if v: return v
+        except (RuntimeError,urllib.error.URLError): pass
+        time.sleep(.15)
+    raise AssertionError("Timeout: "+label)
+
+def run():
+    server = ThreadingHTTPServer(("127.0.0.1",0),partial(Handler,directory=str(ROOT)))
+    threading.Thread(target=server.serve_forever,daemon=True).start()
+    origin=f"http://127.0.0.1:{server.server_address[1]}"
+    with socket.socket() as s:
+        s.bind(("127.0.0.1",0)); port=s.getsockname()[1]
+    base=f"http://127.0.0.1:{port}"
+    driver_path=shutil.which("chromedriver")
+    browser_path=shutil.which("google-chrome") or shutil.which("chromium")
+    assert driver_path and browser_path,"Chrome and ChromeDriver are required"
+    proc=subprocess.Popen([driver_path,f"--port={port}","--allowed-ips=127.0.0.1"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    session=None; passed=0
+    def http(method,path,data=None):
+        body=None if data is None else json.dumps(data).encode()
+        req=urllib.request.Request(base+path,data=body,headers={"Content-Type":"application/json"},method=method)
+        try:
+            with urllib.request.urlopen(req,timeout=30) as resp: return json.load(resp)["value"]
+        except urllib.error.HTTPError as e:
+            result=json.load(e).get("value",{})
+            raise RuntimeError(result.get("error","webdriver error")) from None
+    def wd(method,path="",data=None): return http(method,"/session/"+session+path,data)
+    def js(script,*args): return wd("POST","/execute/sync",{"script":script,"args":list(args)})
+    def cdp(cmd,params): return wd("POST","/goog/cdp/execute",{"cmd":cmd,"params":params})
+    def find(selector): return wd("POST","/element",{"using":"css selector","value":selector})["element-6066-11e4-a52e-4f735466cecf"]
+    def click(selector): wd("POST","/element/"+find(selector)+"/click",{})
+    def accept():
+        wd("POST","/alert/accept",{})
+    def confirm_click(selector):
+        try: click(selector)
+        except RuntimeError as e:
+            if str(e)!="unexpected alert open": raise
+        wait(lambda: wd("GET","/alert/text"),"confirm dialog"); accept()
+    def check(value,label):
+        nonlocal passed
+        if not value: raise AssertionError(label)
+        passed+=1;print("PASS",label,flush=True)
+    def navigate(url):
+        wd("POST","/url",{"url":url})
+        wait(lambda: js("return !!document.querySelector('#sample')"),"app launch")
+    def upload(path):
+        wd("POST","/element/"+find("#pick")+"/value",{"text":str(path),"value":list(str(path))})
+    def preview(): return js("return document.querySelector('#preview')?.value || ''")
+    def gate(): return js("return document.querySelector('#approve')?.disabled === true")
+    def end():
+        confirm_click("#end");wait(lambda: js("return !!document.querySelector('#sample')"),"reset")
+    def no_leaks(text):
+        return not any(x in text for x in CANARIES+["00001234"])
+    try:
+        wait(lambda: http("GET","/status"),"ChromeDriver")
+        result=http("POST","/session",{"capabilities":{"alwaysMatch":{"browserName":"chrome","unhandledPromptBehavior":"ignore","goog:chromeOptions":{"binary":browser_path,"args":["--headless=new","--no-sandbox","--disable-dev-shm-usage","--disable-background-networking","--disable-sync","--no-first-run","--window-size=1280,900"]},"goog:loggingPrefs":{"browser":"ALL","performance":"ALL"}}}})
+        session=result["sessionId"]
+        cdp("Browser.grantPermissions",{"origin":origin,"permissions":["clipboardReadWrite","clipboardSanitizedWrite"]})
+        navigate(origin+PREFIX)
+        check(js("return document.documentElement.scrollWidth <= innerWidth+1"),"desktop viewport")
+        click("#sample")
+        check(gate() and js("return document.querySelectorAll('button.review').length") == 2,"review blocks copy")
+        click("[data-col='7'][data-decision='omit']")
+        wait(preview,"approved preview")
+        text=preview()
+        check("架空みどり商事" not in text and "試作品A" not in text and "0000000000000000" not in text and "2500" in text,"sample masking")
+        click("#approve-check");click("#approve")
+        wait(lambda:js("return !!document.querySelector('#answer') || !!document.querySelector('#manual-copy')"),"clipboard result")
+        if js("return !!document.querySelector('#manual-copy')"):
+            check(js("return document.querySelector('#manual-copy').value")==text,"manual clipboard fallback")
+            click("#manual-done")
+        else:
+            copied=cdp("Runtime.evaluate",{"expression":"navigator.clipboard.readText()","awaitPromise":True,"returnByValue":True})["result"].get("value")
+            check(copied==text,"clipboard equals preview")
+        token=json.loads(text.split("\n")[-1])["rows"][0][1]
+        unknown=token.replace(token.split(":")[1],"B"*32)
+        js("const e=document.querySelector('#answer');e.value=arguments[0];e.dispatchEvent(new Event('input',{bubbles:true}));",token+" "+unknown)
+        click("#restore")
+        check("架空みどり商事" in js("return document.querySelector('#result').value") and unknown in js("return document.querySelector('#result').value"),"known and unknown restoration")
+        end()
+        check("架空みどり商事" not in js("return document.body.innerText"),"end clears displayed work")
+        cdp("Emulation.setDeviceMetricsOverride",{"width":390,"height":844,"deviceScaleFactor":2,"mobile":True})
+        check(js("return document.documentElement.scrollWidth <= innerWidth+1"),"mobile viewport")
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/"TEST_SECRET_FILENAME.xlsx"; fixture(path)
+            upload(path)
+            wait(lambda:js("return !!document.querySelector('#approve')"),"real xlsx import")
+            check(gate() and "非表示シート 1枚を除外" in js("return document.body.innerText"),"xlsx deflate, shared strings, hidden sheet, formula review")
+            confirm_click("[data-col='5'][data-decision='keep']")
+            click("[data-col='6'][data-decision='omit']")
+            wait(preview,"xlsx preview")
+            x=preview()
+            check(no_leaks(x) and "2026-11-01" in x and '"2500"' in x and '"1250"' in x,"xlsx values and exclusions")
+            check(js("return document.documentElement.scrollWidth <= innerWidth+1"),"mobile table fits viewport")
+            end()
+            path=Path(tmp)/"hidden.xlsx"; fixture(path,hidden=True);upload(path)
+            wait(lambda:js("return document.body.innerText.includes('非表示の行')"),"reject hidden rows")
+            check(js("return !document.querySelector('#approve')"),"hidden row rejected")
+            path=Path(tmp)/"missing.xlsx";fixture(path,missing_formula=True);upload(path)
+            wait(lambda:js("return document.body.innerText.includes('計算結果のない数式')"),"reject missing formula")
+            check(js("return !document.querySelector('#approve')"),"missing cached result rejected")
+        check(js("return localStorage.length===0 && sessionStorage.length===0"),"no local/session persistence")
+        cache_info=cdp("Runtime.evaluate",{"expression":"(async()=>({db:(await indexedDB.databases()).length,keys:await caches.keys(),data:await Promise.all((await caches.keys()).map(async key=>{const c=await caches.open(key);return await Promise.all((await c.keys()).map(async r=>({url:r.url,text:r.url.endsWith('.png')?'':await (await c.match(r)).text()})))}))}))()","awaitPromise":True,"returnByValue":True})["result"]["value"]
+        check(cache_info["db"]==0 and no_leaks(json.dumps(cache_info,ensure_ascii=False)),"no indexedDB or fixture data in caches")
+        check(all(method in ("GET","HEAD") and no_leaks(url) for method,url in requests),"local HTTP requests contain no fixture data")
+        logs=wd("POST","/log",{"type":"performance"})
+        http_events=[]
+        for entry in logs:
+            message=json.loads(entry["message"])["message"]
+            if message.get("method")=="Network.requestWillBeSent":
+                req=message["params"]["request"]
+                if req["url"].startswith(("http://","https://")): http_events.append(req)
+        check(all(r["url"].startswith(origin+"/") and no_leaks(r["url"]+r.get("postData","")) for r in http_events),"page network uses app origin only")
+        wait(lambda:js("return !!navigator.serviceWorker.controller") or js("return !!navigator.serviceWorker.ready"),"worker")
+        # Initial registration does not claim open clients; reload to become controlled.
+        navigate(origin+PREFIX)
+        wait(lambda:js("return !!navigator.serviceWorker.controller"),"service worker control")
+        check(js("return !!navigator.serviceWorker.controller"),"PWA worker active")
+        cdp("Network.emulateNetworkConditions",{"offline":True,"latency":0,"downloadThroughput":0,"uploadThroughput":0})
+        navigate(origin+PREFIX+"?offline=1")
+        check(js("return !!document.querySelector('#sample')"),"offline app launch")
+        cdp("Network.emulateNetworkConditions",{"offline":False,"latency":0,"downloadThroughput":-1,"uploadThroughput":-1})
+        errors=wd("POST","/log",{"type":"browser"})
+        # Browser may report the intentionally unavailable offline update. Unexpected JS errors fail.
+        check(not any("Uncaught" in e.get("message","") for e in errors),"no uncaught browser JS errors")
+        print(f"PASS {passed} browser checks",flush=True)
+    finally:
+        if session:
+            try: wd("DELETE")
+            except Exception: pass
+        proc.terminate();proc.wait(timeout=10)
+        server.shutdown();server.server_close()
+if __name__=="__main__": run()

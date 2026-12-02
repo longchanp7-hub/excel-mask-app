@@ -1,0 +1,23 @@
+name: Prototype checks
+on:
+  push:
+    branches: [prototype-v1]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - name: Fetch the exact public commit (no credentials)
+        shell: bash
+        run: |
+          git init .
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          git fetch --depth=1 origin "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+      - name: Pure JavaScript tests
+        run: npm test
+      - name: Browser smoke test (synthetic data only)
+        run: python3 tests/browser-smoke.py
