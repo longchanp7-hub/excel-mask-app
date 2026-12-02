@@ -26,6 +26,12 @@ function runTests(){
  ok(numericValue(cell("-1,234.50"))==="-1234.50"&&numericValue(cell("0012"))==="0012","number preservation");
  const suspiciousJob=makeJob(parseCSV("日付,取引先,品目,数量,金額\n2026-01-01,A,B,1,123456789012345"),id);
  ok(reviewCount(suspiciousJob)===1,"suspicious numeric");
+ const grouped=makeJob(parseCSV('日付,取引先,品目,数量,金額\n2026-01-01,A,B,1,"371,234,567,890,123"'),id);
+ ok(reviewCount(grouped)===1,"grouped numeric identifier");
+ const leading=makeJob(parseCSV("日付,取引先,品目,数量,金額\n2026-01-01,A,B,1,00001234"),id);
+ ok(reviewCount(leading)===1,"leading-zero identifier");
+ throws(()=>cleanValue("前\u202e後"),"bidi spoof control");
+
  const formulaJob=makeJob({format:"xlsx",rows:[parseCSV("日付,取引先,品目,数量,金額\n2026-01-01,A,B,1,2").rows[0],[cell("2026-01-01"),cell("A"),cell("B"),cell("1","number"),cell("2","number",true)]]},id);
  ok(reviewCount(formulaJob)===1,"formula review");
  throws(()=>makeJob({format:"xlsx",rows:[formulaJob.cols.map(c=>cell(c.label)),[cell("2026-01-01"),cell("A"),cell("B"),cell("1","number"),cell("","error",true)]]},id),"missing formula");

@@ -195,7 +195,7 @@ export function fail(message){throw new Error(message)}
 
 export function cleanValue(value){
  if(typeof value!=="string")fail("読み取れないセルがあります。");
- if(value.length>LIMITS.cell||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value))fail("長すぎる、または対応外の文字を含むセルがあります。");
+ if(value.length>LIMITS.cell||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(value))fail("長すぎる、または対応外の文字を含むセルがあります。");
  return value;
 }
 
@@ -277,7 +277,7 @@ export function classify(c,col,date1904){
   if(n===null){reason="日付形式を確認"}else{normalized=n;decision="keep"}
  }else if(col.type==="number"){
   const n=numericValue(c);
-  if(n===null||suspicious(value)){reason="数値形式または識別番号の可能性を確認"}else{normalized=n;decision="keep"}
+  if(n===null||suspicious(value)||suspicious(n)||/^0\d{4,}$/.test(n)){reason="数値形式または識別番号の可能性を確認"}else{normalized=n;decision="keep"}
  }else reason=col.key==="note"?"自由記入欄":"未登録の列";
  if(c.formula&&decision!=="omit"){decision="review";reason="数式の保存済み値を確認（再計算しません）"}
  return {decision,normalized,reason,kind};
