@@ -169,7 +169,7 @@ def run():
                 req=message["params"]["request"]
                 if req["url"].startswith(("http://","https://")): http_events.append(req)
         check(all(r["url"].startswith(origin+"/") and no_leaks(r["url"]+r.get("postData","")) for r in http_events),"page network uses app origin only")
-        wait(lambda:js("return !!navigator.serviceWorker.controller") or js("return !!navigator.serviceWorker.ready"),"worker")
+        wait(lambda:cdp("Runtime.evaluate",{"expression":"navigator.serviceWorker.getRegistration().then(r=>!!r?.active)","awaitPromise":True,"returnByValue":True})["result"].get("value"),"worker")
         # Initial registration does not claim open clients; reload to become controlled.
         navigate(origin+PREFIX)
         wait(lambda:js("return !!navigator.serviceWorker.controller"),"service worker control")

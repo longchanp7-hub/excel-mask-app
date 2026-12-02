@@ -165,7 +165,7 @@ function showResult(){
 }
 function render(){
  main.replaceChildren();
- const stage=state.stage;end.hidden=stage==="idle";composer.hidden=!["idle","review","sheet"].includes(stage);add.disabled=stage==="loading";
+ const stage=state.stage;end.hidden=stage==="idle";composer.hidden=stage!=="idle";add.disabled=stage==="loading";
  for(const [i,id] of [[1,"step1"],[2,"step2"],[3,"step3"]])$(id).classList.toggle("active",i===(["idle","loading","sheet"].includes(stage)?1:["review","copying","manual"].includes(stage)?2:3));
  if(state.message)main.append(msg(state.message,stage==="answer"?"":"error"));
  if(stage==="idle")showIdle();else if(stage==="loading")showLoading();else if(stage==="sheet")showSheets();else if(stage==="review")showReview();else if(stage==="copying")showCopying();else if(stage==="manual")showManual();else showAnswer();
