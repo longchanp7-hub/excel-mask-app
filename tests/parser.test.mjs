@@ -1,5 +1,5 @@
 // Browser tests for the actual DOMParser and browser ZIP path. Synthetic data only.
-import {XML_BUDGET,checkXMLBudget,numberFormatType,openWorkbook,readSheet,readOfficeZIP,crc32} from '../releases/0.1.1/excel.js';
+import {XML_BUDGET,checkXMLBudget,numberFormatType,openWorkbook,readSheet,readOfficeZIP,crc32} from '../releases/0.1.2/excel.js';
 
 const NS='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 const R='http://schemas.openxmlformats.org/officeDocument/2006/relationships';

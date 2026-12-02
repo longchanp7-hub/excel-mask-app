@@ -1,4 +1,4 @@
-import * as core from '../releases/0.1.1/core.js';
+import * as core from '../releases/0.1.2/core.js';
 const {fail,cleanValue,cell,parseCSV,norm,dateValue,numericValue,suspicious,classify,makeJob,setDecision,reviewColumn,tokenFor,getCellOutput,reviewCount,buildOutput,restore,LIMITS,FIELDS,TASKS}=core;
 const sample="日付,取引先,品目,数量,単価,金額,担当者,備考,カード番号\n2026-11-01,架空みどり商事,試作品A,2,1250,2500,架空担当一,納品済,0000000000000000\n2026-11-02,架空みどり商事,試作品A,3,1250,3750,架空担当一,,0000000000000000\n2026-11-03,架空あお産業,試作品B,1,800,800,架空担当二,確認待ち,1111111111111111\n";
 function runTests(){

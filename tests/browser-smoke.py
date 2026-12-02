@@ -159,6 +159,47 @@ def run():
             path=Path(tmp)/"synthetic-invalid.csv";path.write_bytes(b"\xef\xbb\xbf\x82");upload(path)
             wait(lambda:js("return document.body.innerText.includes('文字コードを判別できません')"),"invalid BOM rejection")
             check(js("return !document.querySelector('#approve')"),"malformed BOM cannot be copied")
+    def dialect_checks():
+        org='架空"商事'; item='12"パイプ'
+        header="日付,取引先,品目,数量,金額"
+        with tempfile.TemporaryDirectory() as tmp:
+            cases=[
+                ("tab",("\t".join(header.split(","))+"\r\n2026-12-02\t架空商事\t試作品\t2\t2500\r\n").encode("utf-16-le"),"タブ",False,"架空商事","試作品"),
+                ("semicolon",("sep=;\r\n"+header.replace(",",";")+"\r\n2026-12-02;架空商事;試作品;2;2500\r\n").encode("cp932"),"セミコロン",False,"架空商事","試作品"),
+                ("literal",(header+"\n2026-12-02,"+org+","+item+",2,2500").encode("cp932"),"カンマ",True,org,item),
+                ("padding",(header+'\n2026-12-02, "架空,商事" , "試作,品" ,2,2500').encode("utf-8"),"カンマ",True,"架空,商事","試作,品"),
+                ("inner",(header+'\n2026-12-02,"架空"商事","12"パイプ",2,2500').encode("utf-8"),"カンマ",True,org,item),
+            ]
+            for label,raw,delimiter,repaired,original_org,original_item in cases:
+                path=Path(tmp)/f"synthetic-dialect-{label}.csv";path.write_bytes(raw);upload(path)
+                wait(lambda:js("return !!document.querySelector('#approve')"),label+" actual file import")
+                check("区切り："+delimiter in js("return document.body.innerText"),label+" separator shown")
+                if repaired:
+                    check(gate() and "補正した行：1件" in js("return document.body.innerText"),label+" review guard")
+                    for col in [0,3,4]: confirm_click(f"[data-col='{col}'][data-decision='keep']")
+                x=wait(preview,label+" preview")
+                data=json.loads(x.split("\n")[-1])["rows"][0]
+                check(original_org not in x and original_item not in x and data[3:]==["2","2500"],label+" safe output")
+                click("#approve-check");click("#approve")
+                wait(lambda:js("return !!document.querySelector('#answer') || !!document.querySelector('#manual-copy')"),label+" copy")
+                if js("return !!document.querySelector('#manual-copy')"):
+                    check(js("return document.querySelector('#manual-copy').value")==x,label+" manual copy")
+                    click("#manual-done")
+                else:
+                    copied=cdp("Runtime.evaluate",{"expression":"navigator.clipboard.readText()","awaitPromise":True,"returnByValue":True})["result"].get("value")
+                    check(copied==x,label+" clipboard matches")
+                js("const e=document.querySelector('#answer');e.value=arguments[0];e.dispatchEvent(new Event('input',{bubbles:true}));",data[1]+" / "+data[2])
+                click("#restore")
+                check(js("return document.querySelector('#result').value")==original_org+" / "+original_item,label+" exact restored names")
+                end()
+            for label,row,error in [
+                ("unclosed",'2026-12-02,"TEST_SECRET_ORG,B,2,2500',"2行目・2列目"),
+                ("mismatch","2026-12-02,TEST_SECRET_ORG,B,2,2500,extra","見出し5列に対し6列"),
+                ("ambiguous", '2026-12-02,TEST_SECRET_ORG"x,"multi\nline",2,2500',"安全に判別できません"),
+            ]:
+                path=Path(tmp)/f"synthetic-rejected-{label}.csv";path.write_text(header+"\n"+row,encoding="utf-8");upload(path)
+                wait(lambda:js("return document.body.innerText.includes(arguments[0])",error),label+" diagnostic")
+                check(js("return !document.querySelector('#approve') && !document.body.innerText.includes('TEST_SECRET_ORG')"),label+" fail closed without raw values")
     try:
         wait(lambda: http("GET","/status"),"ChromeDriver")
         result=http("POST","/session",{"capabilities":{"alwaysMatch":{"browserName":"chrome","unhandledPromptBehavior":"ignore","goog:chromeOptions":{"binary":browser_path,"args":["--headless=new","--no-sandbox","--disable-dev-shm-usage","--disable-background-networking","--disable-sync","--no-first-run","--window-size=1280,900"]},"goog:loggingPrefs":{"browser":"ALL","performance":"ALL"}}}})
@@ -180,6 +221,7 @@ def run():
             cdp("Emulation.setDeviceMetricsOverride",{"width":390,"height":844,"deviceScaleFactor":2,"mobile":True})
             check(js("return document.documentElement.scrollWidth <= innerWidth+1"),"published mobile viewport")
             encoding_checks()
+            dialect_checks()
             upload(ROOT/"tests/fixtures/openpyxl-delivery.xlsx")
             wait(preview,"published XLSX regression")
             check(no_leaks(preview()) and '"2401.5"' in preview(),"published XLSX regression")
@@ -299,6 +341,7 @@ def run():
             js("delete navigator.clipboard.writeText")
             end()
         encoding_checks()
+        dialect_checks()
         check(js("return localStorage.length===0 && sessionStorage.length===0"),"no local/session persistence")
         cache_info=cdp("Runtime.evaluate",{"expression":"(async()=>({db:(await indexedDB.databases()).length,keys:await caches.keys(),data:await Promise.all((await caches.keys()).map(async key=>{const c=await caches.open(key);return await Promise.all((await c.keys()).map(async r=>({url:r.url,text:r.url.endsWith('.png')?'':await (await c.match(r)).text()})))}))}))()","awaitPromise":True,"returnByValue":True})["result"]["value"]
         check(cache_info["db"]==0 and no_leaks(json.dumps(cache_info,ensure_ascii=False)),"no indexedDB or fixture data in caches")
