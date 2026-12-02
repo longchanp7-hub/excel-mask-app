@@ -207,14 +207,14 @@ export function parseCSV(source,{delimiter=",",compat=false,headerOnly=false,sta
  if(typeof source!=="string"||![",","\t",";"].includes(delimiter))fail("CSVを読み取れません。");
  source=source.replace(/^\uFEFF/,"");
  if(!source.length)fail("空のファイルです。");
- const rows=[];let row=[],v="",state=0,nonempty=0,line=startLine,rowStart=line,adjusted=false,adjustedRows=0;
+ const rows=[];let row=[],v="",state=0,nonempty=0,line=startLine,rowStart=line,adjusted=false,adjustedRows=0,onlyPadding=true;
  const at=()=>line+"行目・"+(row.length+1)+"列目：";
  const padding=c=>c===" "||(c==="\t"&&delimiter!=="\t");
- function append(c){v+=c;if(v.length>LIMITS.cell)fail(at()+"長すぎるセルがあります。")}
+ function append(c){v+=c;onlyPadding=onlyPadding&&padding(c);if(v.length>LIMITS.cell)fail(at()+"長すぎるセルがあります。")}
  function add(){
   if(row.length>=LIMITS.cols)fail(at()+"列数の上限を超えています。");
   if(v!==""&&++nonempty>LIMITS.cells)fail(at()+"セル数の上限を超えています。");
-  row.push(cell(v));v="";state=0;
+  try{row.push(cell(v))}catch(e){fail(at()+e.message)}v="";state=0;onlyPadding=true;
  }
  function end(){
   add();if(rows.length>=LIMITS.rows+1)fail(at()+"行数の上限を超えています。");
@@ -257,7 +257,7 @@ export function parseCSV(source,{delimiter=",",compat=false,headerOnly=false,sta
   }else if(state===3){fail(at()+"閉じた引用符の後に区切り文字以外の文字があります。")}
   else if(c==='"'){
    if(state===0)state=2;
-   else if(compat&&[...v].every(padding)){v="";state=2;adjusted=true}
+   else if(compat&&onlyPadding){v="";state=2;adjusted=true}
    else if(compat){append('"');adjusted=true}
    else fail(at()+"引用符がセルの途中にあります。")
   }else{state=1;append(c)}
