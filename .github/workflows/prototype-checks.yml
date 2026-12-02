@@ -1,7 +1,7 @@
 name: Prototype checks
 on:
   push:
-    branches: [prototype-v1]
+    branches: [prototype-v1, main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,4 +20,8 @@ jobs:
       - name: Pure JavaScript tests
         run: npm test
       - name: Browser smoke test (synthetic data only)
+        env:
+          REVIEW_SCREENSHOTS: "1"
         run: python3 tests/browser-smoke.py
+      - name: Two-version multi-tab update check (synthetic data only)
+        run: python3 tests/update-smoke.py

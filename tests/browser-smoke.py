@@ -7,7 +7,7 @@ from xml.sax.saxutils import escape
 
 ROOT = Path(__file__).resolve().parents[1]
 PREFIX = "/excel-mask-app/"
-CANARIES = ["TEST_SECRET_ORG", "TEST_SECRET_ITEM", "TEST_SECRET_NOTE", "TEST_SECRET_HIDDEN", "TEST_SECRET_FILENAME"]
+CANARIES = ["TEST_SECRET_ORG", "TEST_SECRET_ITEM", "TEST_SECRET_NOTE", "TEST_SECRET_HIDDEN", "TEST_SECRET_FILENAME", "TEST_SECRET_WRITER_ORG", "TEST_SECRET_WRITER_ITEM"]
 requests = []
 class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
@@ -104,6 +104,17 @@ def run():
     def upload(path):
         wd("POST","/element/"+find("#pick")+"/value",{"text":str(path),"value":list(str(path))})
     def preview(): return js("return document.querySelector('#preview')?.value || ''")
+    def screenshot(name):
+        if os.environ.get("REVIEW_SCREENSHOTS") == "1":
+            encoded=cdp("Page.captureScreenshot",{"format":"png","captureBeyondViewport":False})["data"]
+            print("REVIEW_SCREENSHOT",name,encoded,flush=True)
+    def paste_text(value):
+        result=cdp("Runtime.evaluate",{"expression":"navigator.clipboard.writeText("+json.dumps(value)+")","awaitPromise":True,"returnByValue":True})
+        assert "exceptionDetails" not in result,"write synthetic clipboard"
+        js("document.querySelector('#answer').focus()")
+        wd("POST","/actions",{"actions":[{"type":"key","id":"keyboard","actions":[
+            {"type":"keyDown","value":"\ue009"},{"type":"keyDown","value":"v"},
+            {"type":"keyUp","value":"v"},{"type":"keyUp","value":"\ue009"}]}]})
     def gate(): return js("return document.querySelector('#approve')?.disabled === true")
     def end():
         confirm_click("#end");wait(lambda: js("return !!document.querySelector('#sample')"),"reset")
@@ -116,6 +127,11 @@ def run():
         cdp("Browser.grantPermissions",{"origin":origin,"permissions":["clipboardReadWrite","clipboardSanitizedWrite"]})
         navigate(origin+PREFIX)
         check(js("return document.documentElement.scrollWidth <= innerWidth+1"),"desktop viewport")
+        screenshot("desktop-idle")
+        parser=cdp("Runtime.evaluate",{"expression":"import('./tests/parser.test.mjs').then(m=>m.runParserTests())","awaitPromise":True,"returnByValue":True})
+        assert "exceptionDetails" not in parser, json.dumps(parser.get("exceptionDetails"),ensure_ascii=False)
+        parser_result=parser["result"]["value"]
+        print("PASS",parser_result["passed"],"browser parser checks",flush=True)
         click("#sample")
         check(gate() and js("return document.querySelectorAll('button.review').length") == 2,"review blocks copy")
         click("[data-col='7'][data-decision='omit']")
@@ -135,10 +151,41 @@ def run():
         js("const e=document.querySelector('#answer');e.value=arguments[0];e.dispatchEvent(new Event('input',{bubbles:true}));",token+" "+unknown)
         click("#restore")
         check("架空みどり商事" in js("return document.querySelector('#result').value") and unknown in js("return document.querySelector('#result').value"),"known and unknown restoration")
+        js("const e=document.querySelector('#answer');e.value='保持する下書き';e.dispatchEvent(new Event('input',{bubbles:true}));e.setSelectionRange(e.value.length,e.value.length)")
+        paste_text("X"*250001)
+        wait(lambda:js("return document.querySelector('#answer-error')?.textContent.includes('貼り付けを中止')"),"oversized native paste rejection")
+        check(js("return document.querySelector('#answer').value")=="保持する下書き","oversized native paste preserves draft without truncation")
+        paste_text("X"*(250001-len("保持する下書き")))
+        check(js("return document.querySelector('#answer').value")=="保持する下書き","combined draft and pasted text enforce full length limit")
+        js("document.querySelector('#answer').select()")
+        paste_text("X"*250000)
+        wait(lambda:js("return document.querySelector('#answer').value.length")==250000,"exact limit replaces selected draft")
+        check(js("return document.querySelector('#answer').value==='X'.repeat(250000) && document.querySelector('#answer-error').hidden"),"native paste accepts exact limit with selection replacement")
+        js("document.querySelector('#answer').select()")
+        paste_text("A\r\n"*100000+"Z")
+        wait(lambda:js("return document.querySelector('#answer').value.endsWith('Z')"),"native Windows line ending paste")
+        check(js("return document.querySelector('#answer').value==='A\\n'.repeat(100000)+'Z'"),"Windows clipboard newlines use textarea length without truncation")
+        js("document.querySelector('#answer').select()")
+        paste_text(token)
+        wait(lambda:js("return document.querySelector('#answer').value")==token,"native token paste")
+        click("#restore")
+        check(js("return document.querySelector('#result').value")=="架空みどり商事","valid native paste restores after rejected paste")
+        with tempfile.TemporaryDirectory() as download:
+            cdp("Browser.setDownloadBehavior",{"behavior":"allow","downloadPath":download})
+            expected=js("return document.querySelector('#result').value")
+            click("#save-result")
+            saved=Path(download)/"復元結果.txt"
+            wait(lambda:saved.exists(),"explicit text download")
+            check(saved.read_text(encoding="utf-8")==expected,"explicit result file exactly matches displayed restored text")
         end()
         check("架空みどり商事" not in js("return document.body.innerText"),"end clears displayed work")
         cdp("Emulation.setDeviceMetricsOverride",{"width":390,"height":844,"deviceScaleFactor":2,"mobile":True})
         check(js("return document.documentElement.scrollWidth <= innerWidth+1"),"mobile viewport")
+        upload(ROOT/"tests/fixtures/openpyxl-delivery.xlsx")
+        wait(preview,"independent writer workbook")
+        independent=preview()
+        check(no_leaks(independent) and '"2026-11-01"' in independent and '"2401.5"' in independent,"independent writer xlsx dates, formatted amounts and masking")
+        end()
         with tempfile.TemporaryDirectory() as tmp:
             path=Path(tmp)/"TEST_SECRET_FILENAME.xlsx"; fixture(path)
             upload(path)
@@ -150,6 +197,8 @@ def run():
             x=preview()
             check(no_leaks(x) and "2026-11-01" in x and '"2500"' in x and '"1250"' in x,"xlsx values and exclusions")
             check(js("return document.documentElement.scrollWidth <= innerWidth+1"),"mobile table fits viewport")
+            js("scrollTo(0,0)")
+            screenshot("mobile-review")
             end()
             path=Path(tmp)/"hidden.xlsx"; fixture(path,hidden=True);upload(path)
             wait(lambda:js("return document.body.innerText.includes('非表示の行')"),"reject hidden rows")
@@ -179,6 +228,8 @@ def run():
             check(js("return document.querySelector('#manual-copy').value")==x and not js("return !!document.querySelector('#answer')"),"clipboard rejection shows only approved fallback")
             check("自動コピーできませんでした" in js("return document.body.innerText"),"clipboard failure is explicit")
             click("#manual-done")
+            js("scrollTo(0,0)")
+            screenshot("mobile-answer")
             token=json.loads(x.split("\n")[-1])["rows"][0][5]
             js("const e=document.querySelector('#answer');e.value=arguments[0];e.dispatchEvent(new Event('input',{bubbles:true}));",token)
             click("#restore")

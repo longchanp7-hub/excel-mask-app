@@ -32,6 +32,40 @@ function runTests(){
  ok(reviewCount(leading)===1,"leading-zero identifier");
  throws(()=>cleanValue("前\u202e後"),"bidi spoof control");
 
+ for(const value of ["+09012345678","-09012345678","09012345678.0","+00001234","-00001234","00001234.00"]){
+  const candidate=makeJob(parseCSV("日付,取引先,品目,数量,金額\n2026-01-01,A,B,1,"+value),id);
+  ok(reviewCount(candidate)===1,"signed or decimal identifier requires review: "+value);
+ }
+ const ordinary=makeJob(parseCSV("日付,取引先,品目,数量,金額\n2026-01-01,A,B,+0.50,-1234.50"),id);
+ ok(reviewCount(ordinary)===0,"ordinary signed decimal quantities stay usable");
+ throws(()=>makeJob(parseCSV("数量,単価,金額,日付,取引先,品目\n1,100,100,2026-01-01,A,B\n1,,100,,,合計"),id),"total detection follows reordered columns");
+
+ // Excel shared strings can reference one large value many times in a tiny file.
+ // Check that output stops early, before reading all repeated values.
+ const large="名".repeat(LIMITS.cell),repeated=parseCSV("日付,取引先,品目,数量,金額,備考\n2026-01-01,A,B,1,2,x");
+ repeated.rows[1][5]=cell(large);repeated.rows=[repeated.rows[0],...Array(40).fill(repeated.rows[1])];
+ const largeJob=makeJob(repeated,id);reviewColumn(largeJob,5,"keep");
+ let outputReads=0;
+ for(const row of largeJob.data)Object.defineProperty(row[5],"normalized",{get(){outputReads++;return large}});
+ let outputError;try{buildOutput(largeJob,"data")}catch(e){outputError=e}
+ ok(outputError?.message==="コピーするデータが多すぎます。ファイルを小さく分けてください。","oversized shared values rejected by copy limit");
+ ok(outputReads<largeJob.data.length,"copy construction stops before visiting all repeated values");
+
+ let restoredReads=0;
+ class CountingMap extends Map{get(key){restoredReads++;return super.get(key)}}
+ let restoreError;try{restore(org.repeat(40),new CountingMap([[org,large]]))}catch(e){restoreError=e}
+ ok(restoreError?.message==="復元結果が大きすぎます。","expanded restore rejected by result limit");
+ ok(restoredReads<40,"restore stops before expanding all repeated tokens");
+ const escaped=makeJob(parseCSV('日付,取引先,品目,数量,金額,備考\n2026-01-01,A,B,1,2,"改行\nと""引用"""\n2026-01-02,A,B,2,4,除外対象'),id);
+ setDecision(escaped,0,5,"keep");setDecision(escaped,1,5,"omit");
+ const payload=JSON.parse(buildOutput(escaped,"data").text.split("\n").at(-1));
+ ok(payload.columns.join(",")==="日付,取引先,品目,数量,金額,備考"&&payload.rowCount===2&&payload.rows[0][5]==='改行\nと"引用"'&&payload.rows[1][5]===null,"bounded JSON preserves column order, escaped strings, and null");
+
+ const numericOrg={...cell("123","number"),numberFormat:"number"};
+ throws(()=>classify(numericOrg,FIELDS.find(f=>f.key==="org"),false),"formatted numeric names are not silently restored to raw values");
+ ok(classify({...cell("46000","number"),numberFormat:"date"},FIELDS.find(f=>f.key==="amount"),false).decision==="review","date format in a money column requires review");
+ ok(classify({...cell("46000","number"),numberFormat:"date"},FIELDS.find(f=>f.key==="account"),false).decision==="omit","omitted identifiers remain omitted with date formatting");
+
  const formulaJob=makeJob({format:"xlsx",rows:[parseCSV("日付,取引先,品目,数量,金額\n2026-01-01,A,B,1,2").rows[0],[cell("2026-01-01"),cell("A"),cell("B"),cell("1","number"),cell("2","number",true)]]},id);
  ok(reviewCount(formulaJob)===1,"formula review");
  throws(()=>makeJob({format:"xlsx",rows:[formulaJob.cols.map(c=>cell(c.label)),[cell("2026-01-01"),cell("A"),cell("B"),cell("1","number"),cell("","error",true)]]},id),"missing formula");

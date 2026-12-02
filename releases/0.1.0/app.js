@@ -6,7 +6,7 @@ const SAMPLE="日付,取引先,品目,数量,単価,金額,担当者,備考,カ�
 let state={stage:"idle",message:"",job:null,book:null,output:null,approved:null,page:0,selected:null,task:"summary",answer:"",result:null,sheetInfo:""};
 let worker=null,timer=null,generation=0,installEvent=null;
 const PAGE=20;
-function el(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n}
+function el(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;if(tag==="textarea"){n.spellcheck=false;n.autocomplete="off";n.setAttribute("autocapitalize","off")}return n}
 function append(parent,...items){for(const x of items)if(x)parent.append(x);return parent}
 function btn(text,fn,cls="",id=""){const b=el("button",cls,text);b.type="button";if(id)b.id=id;b.addEventListener("click",fn);return b}
 function panel(title,cls=""){const p=el("section","panel "+cls);if(title)p.append(el("h2","",title));return p}
@@ -76,6 +76,7 @@ function showReview(){
  const job=state.job,count=reviewCount(job);
  const p=panel("加工したデータを確認");
  append(p,help(state.sheetInfo),el("p","","会社名・品目名などを自動で伏せました。赤い箇所は「伏せる・残す・除外」から選んでください。"));
+ if(state.sheetInfo.includes("シート"))p.append(help("数値にはExcelに保存された値を使います。表示だけの小数点以下の丸めは反映しません。"));
  const counts=el("div","counts");append(counts,el("span","chip",job.data.length+"行"),el("span","chip",job.cols.length+"列"),el("span",count?"chip red":"chip","要確認 "+count+"件"));p.append(counts);
  if(count){
   p.append(btn("次の要確認へ",nextReview,"danger","next-review"));
@@ -150,17 +151,26 @@ function showAnswer(){
  const row=el("div","row");const link=el("a","link-button","ChatGPTを開く");link.href="https://chatgpt.com/";link.target="_blank";link.rel="noopener noreferrer";
  append(row,link,btn("加工データを再コピー",async()=>{const snap=state.approved;try{await clipboard(snap.text);if(state.approved===snap){state.message="加工データをコピーしました。";render()}}catch{if(state.approved===snap){state.stage="manual";state.message="コピーできませんでした。手動でコピーしてください。";render()}}}));p.append(row);main.append(p);
  const answerPanel=panel("AIの回答を貼り付け");
- const label=el("label","","ChatGPTの回答");label.htmlFor="answer";const text=el("textarea");text.id="answer";text.placeholder="ここに回答を貼り付けてください";text.rows=7;text.maxLength=LIMITS.answer;text.value=state.answer;
+ const label=el("label","","ChatGPTの回答");label.htmlFor="answer";const text=el("textarea");text.id="answer";text.placeholder="ここに回答を貼り付けてください";text.rows=7;text.value=state.answer;
+ const inputMessage=msg("","error");inputMessage.id="answer-error";inputMessage.hidden=true;inputMessage.setAttribute("role","alert");text.setAttribute("aria-describedby","answer-error");
+ const lengthMessage="回答は25万文字までです。途中を省略せず、回答を分けて貼り付けてください。";
  const restoreButton=btn("名称を元に戻す",()=>{try{state.answer=text.value;state.result=restore(state.answer,state.approved.map);state.stage="result";state.message="";render();$("result-panel")?.scrollIntoView({block:"start"})}catch(e){setError(e.message||"復元できませんでした。")}},"primary wide","restore");
- restoreButton.disabled=!state.answer.trim();text.addEventListener("input",()=>{state.answer=text.value;state.result=null;restoreButton.disabled=!state.answer.trim();$("result-panel")?.remove()});
- append(answerPanel,label,text,restoreButton);main.append(answerPanel);
+ function validateAnswer(){const over=text.value.length>LIMITS.answer;restoreButton.disabled=over||!text.value.trim();inputMessage.textContent=over?lengthMessage:"";inputMessage.hidden=!over;text.setAttribute("aria-invalid",String(over))}
+ validateAnswer();
+ text.addEventListener("paste",e=>{
+  const incoming=e.clipboardData?.getData("text/plain");if(typeof incoming!=="string")return;
+  const length=text.value.length-(text.selectionEnd-text.selectionStart)+incoming.replace(/\r\n?/g,"\n").length;
+  if(length>LIMITS.answer){e.preventDefault();inputMessage.textContent="貼り付けを中止しました。"+lengthMessage;inputMessage.hidden=false}
+ });
+ text.addEventListener("input",()=>{state.answer=text.value;state.result=null;validateAnswer();$("result-panel")?.remove()});
+ append(answerPanel,label,text,inputMessage,restoreButton);main.append(answerPanel);
  if(state.result)showResult()
 }
 function showResult(){
  const r=state.result,p=panel("復元した結果");p.id="result-panel";
  append(p,msg("名称の置換 "+r.restored+"件／検出できた不明な仮名 "+r.unknown+"件",r.unknown||!r.restored?"error":""),help("AIが仮名を消したり書き換えたりした部分は復元できない場合があります。AIの数値・結論の正しさは別途確認してください。"));
  const text=el("textarea");text.id="result";text.readOnly=true;text.rows=9;text.value=r.text;text.setAttribute("aria-label","実名を含む復元結果");p.append(text);
- append(p,help("以下の操作では実名を含む結果が端末のクリップボードまたは保存ファイルに残ります。"),btn("実名を含む結果をコピー",async()=>{const result=state.result;try{await clipboard(result.text);if(state.result===result){$("result-status").textContent="実名を含む結果をコピーしました。"}}catch{if(state.result===result){text.focus();text.select();$("result-status").textContent="自動コピーできませんでした。選択した結果を手動でコピーしてください。"}}},"","copy-result"),btn("実名を含む結果をテキスト保存",()=>{const url=URL.createObjectURL(new Blob([r.text],{type:"text/plain;charset=utf-8"}));const a=el("a");a.href=url;a.download="復元結果.txt";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}));
+ append(p,help("以下の操作では実名を含む結果が端末のクリップボードまたは保存ファイルに残ります。"),btn("実名を含む結果をコピー",async()=>{const result=state.result;try{await clipboard(result.text);if(state.result===result){$("result-status").textContent="実名を含む結果をコピーしました。"}}catch{if(state.result===result){text.focus();text.select();$("result-status").textContent="自動コピーできませんでした。選択した結果を手動でコピーしてください。"}}},"","copy-result"),btn("実名を含む結果をテキスト保存",()=>{const url=URL.createObjectURL(new Blob([r.text],{type:"text/plain;charset=utf-8"}));const a=el("a");a.href=url;a.download="復元結果.txt";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)},"","save-result"));
  const status=el("p","muted");status.id="result-status";status.setAttribute("role","status");p.append(status);main.append(p)
 }
 function render(){
