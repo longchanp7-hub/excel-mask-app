@@ -1,4 +1,4 @@
-import {crc32,zipDirectory,colIndex,officePath} from '../releases/0.1.0/excel.js';
+import {crc32,zipDirectory,colIndex,officePath} from '../releases/0.1.1/excel.js';
 function makeStoredZIP(items){
  const all=[],central=[];const ascii=s=>Array.from(s,c=>c.charCodeAt(0));const put=(a,n,len)=>{for(let i=0;i<len;i++)a.push((n>>>(8*i))&255)};
  for(const [name,content] of items){

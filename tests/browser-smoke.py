@@ -7,7 +7,7 @@ from xml.sax.saxutils import escape
 
 ROOT = Path(__file__).resolve().parents[1]
 PREFIX = "/excel-mask-app/"
-CANARIES = ["TEST_SECRET_ORG", "TEST_SECRET_ITEM", "TEST_SECRET_NOTE", "TEST_SECRET_HIDDEN", "TEST_SECRET_FILENAME", "TEST_SECRET_WRITER_ORG", "TEST_SECRET_WRITER_ITEM"]
+CANARIES = ["TEST_SECRET_ORG", "TEST_SECRET_ITEM", "TEST_SECRET_NOTE", "TEST_SECRET_HIDDEN", "TEST_SECRET_FILENAME", "TEST_SECRET_WRITER_ORG", "TEST_SECRET_WRITER_ITEM", "架空髙橋㈱", "試作①ﾊﾟｰﾂ"]
 requests = []
 class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
@@ -66,6 +66,8 @@ def run():
     server = ThreadingHTTPServer(("127.0.0.1",0),partial(Handler,directory=str(ROOT)))
     threading.Thread(target=server.serve_forever,daemon=True).start()
     origin=f"http://127.0.0.1:{server.server_address[1]}"
+    published=os.environ.get("PUBLISHED_TEST")=="1"
+    if published: origin="https://longchanp7-hub.github.io"
     with socket.socket() as s:
         s.bind(("127.0.0.1",0)); port=s.getsockname()[1]
     base=f"http://127.0.0.1:{port}"
@@ -120,11 +122,71 @@ def run():
         confirm_click("#end");wait(lambda: js("return !!document.querySelector('#sample')"),"reset")
     def no_leaks(text):
         return not any(x in text for x in CANARIES+["00001234"])
+    def encoding_checks():
+        org="架空髙橋㈱"; item="試作①ﾊﾟｰﾂ"
+        source=f"日付,取引先,品目,数量,金額\r\n2026-12-02,{org},{item},2,2500\r\n"
+        variants=[
+            ("utf8",source.encode("utf-8"),"UTF-8"),
+            ("utf8bom",source.encode("utf-8-sig"),"UTF-8（BOM付き）"),
+            ("cp932",source.encode("cp932"),"Shift-JIS（CP932）"),
+            ("utf16le",b"\xff\xfe"+source.encode("utf-16-le"),"UTF-16 LE"),
+            ("utf16be",b"\xfe\xff"+source.encode("utf-16-be"),"UTF-16 BE"),
+            ("utf16le_no_bom",source.encode("utf-16-le"),"UTF-16 LE（BOMなし）"),
+            ("utf16be_no_bom",source.encode("utf-16-be"),"UTF-16 BE（BOMなし）"),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            for label,raw,codec in variants:
+                path=Path(tmp)/f"synthetic-{label}.csv";path.write_bytes(raw)
+                upload(path)
+                wait(preview,label+" actual file import")
+                x=preview()
+                check("文字コード："+codec in js("return document.body.innerText"),label+" detected")
+                data=json.loads(x.split("\n")[-1])
+                check(org not in x and item not in x and data["rows"][0][3:]==["2","2500"],label+" masking and values")
+                click("#approve-check");click("#approve")
+                wait(lambda:js("return !!document.querySelector('#answer') || !!document.querySelector('#manual-copy')"),label+" copy")
+                if js("return !!document.querySelector('#manual-copy')"):
+                    check(js("return document.querySelector('#manual-copy').value")==x,label+" manual copy text")
+                    click("#manual-done")
+                else:
+                    copied=cdp("Runtime.evaluate",{"expression":"navigator.clipboard.readText()","awaitPromise":True,"returnByValue":True})["result"].get("value")
+                    check(copied==x,label+" clipboard matches")
+                token=data["rows"][0][1]+" / "+data["rows"][0][2]
+                js("const e=document.querySelector('#answer');e.value=arguments[0];e.dispatchEvent(new Event('input',{bubbles:true}));",token)
+                click("#restore")
+                check(js("return document.querySelector('#result').value")==org+" / "+item,label+" exact Japanese restoration")
+                end()
+            path=Path(tmp)/"synthetic-invalid.csv";path.write_bytes(b"\xef\xbb\xbf\x82");upload(path)
+            wait(lambda:js("return document.body.innerText.includes('文字コードを判別できません')"),"invalid BOM rejection")
+            check(js("return !document.querySelector('#approve')"),"malformed BOM cannot be copied")
     try:
         wait(lambda: http("GET","/status"),"ChromeDriver")
         result=http("POST","/session",{"capabilities":{"alwaysMatch":{"browserName":"chrome","unhandledPromptBehavior":"ignore","goog:chromeOptions":{"binary":browser_path,"args":["--headless=new","--no-sandbox","--disable-dev-shm-usage","--disable-background-networking","--disable-sync","--no-first-run","--window-size=1280,900"]},"goog:loggingPrefs":{"browser":"ALL","performance":"ALL"}}}})
         session=result["sessionId"]
         cdp("Browser.grantPermissions",{"origin":origin,"permissions":["clipboardReadWrite","clipboardSanitizedWrite"]})
+        if published:
+            version=json.loads((ROOT/"package.json").read_text(encoding="utf-8"))["version"]
+            def published_version():
+                req=urllib.request.Request(origin+PREFIX+"?release-check="+version,headers={"Cache-Control":"no-cache"})
+                try:
+                    with urllib.request.urlopen(req,timeout=10) as response:
+                        if response.status==200 and ("試作版 "+version) in response.read().decode("utf-8"): return True
+                except urllib.error.URLError: pass
+                time.sleep(3)
+                return False
+            wait(published_version,"matching published version",timeout=150)
+            navigate(origin+PREFIX+"?release-check="+version)
+            check(version in js("return document.querySelector('.brand small').textContent"),"published version "+version)
+            cdp("Emulation.setDeviceMetricsOverride",{"width":390,"height":844,"deviceScaleFactor":2,"mobile":True})
+            check(js("return document.documentElement.scrollWidth <= innerWidth+1"),"published mobile viewport")
+            encoding_checks()
+            upload(ROOT/"tests/fixtures/openpyxl-delivery.xlsx")
+            wait(preview,"published XLSX regression")
+            check(no_leaks(preview()) and '"2401.5"' in preview(),"published XLSX regression")
+            end()
+            check(not any("Uncaught" in e.get("message","") for e in wd("POST","/log",{"type":"browser"})),"published no uncaught JavaScript error")
+            print(f"PASS {passed} published browser checks",flush=True)
+            return
         navigate(origin+PREFIX)
         check(js("return document.documentElement.scrollWidth <= innerWidth+1"),"desktop viewport")
         screenshot("desktop-idle")
@@ -236,6 +298,7 @@ def run():
             check("TEST_SECRET_NOTE" in js("return document.querySelector('#result').value") and not js("return !!document.querySelector('img[src*=\"example.invalid\"]')"),"restored markup remains inert text")
             js("delete navigator.clipboard.writeText")
             end()
+        encoding_checks()
         check(js("return localStorage.length===0 && sessionStorage.length===0"),"no local/session persistence")
         cache_info=cdp("Runtime.evaluate",{"expression":"(async()=>({db:(await indexedDB.databases()).length,keys:await caches.keys(),data:await Promise.all((await caches.keys()).map(async key=>{const c=await caches.open(key);return await Promise.all((await c.keys()).map(async r=>({url:r.url,text:r.url.endsWith('.png')?'':await (await c.match(r)).text()})))}))}))()","awaitPromise":True,"returnByValue":True})["result"]["value"]
         check(cache_info["db"]==0 and no_leaks(json.dumps(cache_info,ensure_ascii=False)),"no indexedDB or fixture data in caches")
