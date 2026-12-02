@@ -7,7 +7,7 @@ from xml.sax.saxutils import escape
 
 ROOT = Path(__file__).resolve().parents[1]
 PREFIX = "/excel-mask-app/"
-CANARIES = ["TEST_SECRET_ORG", "TEST_SECRET_ITEM", "TEST_SECRET_NOTE", "TEST_SECRET_HIDDEN", "TEST_SECRET_FILENAME", "TEST_SECRET_WRITER_ORG", "TEST_SECRET_WRITER_ITEM", "架空髙橋㈱", "試作①ﾊﾟｰﾂ"]
+CANARIES = ["TEST_SECRET_ORG", "TEST_SECRET_ITEM", "TEST_SECRET_NOTE", "TEST_SECRET_HIDDEN", "TEST_SECRET_FILENAME", "TEST_SECRET_WRITER_ORG", "TEST_SECRET_WRITER_ITEM", "架空髙橋㈱", "試作①ﾊﾟｰﾂ", "FLEX_SECRET", "FLEX_PRIVATE"]
 requests = []
 class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
@@ -200,6 +200,89 @@ def run():
                 path=Path(tmp)/f"synthetic-rejected-{label}.csv";path.write_text(header+"\n"+row,encoding="utf-8");upload(path)
                 wait(lambda:js("return document.body.innerText.includes(arguments[0])",error),label+" diagnostic")
                 check(js("return !document.querySelector('#approve') && !document.body.innerText.includes('TEST_SECRET_ORG')"),label+" fail closed without raw values")
+    def flexible_checks():
+        def set_value(selector,value,event="input"):
+            js("const e=document.querySelector(arguments[0]);e.value=arguments[1];e.dispatchEvent(new Event(arguments[2],{bubbles:true}));",selector,str(value),event)
+        def configure(header,start,finish,roles,ragged=False):
+            wait(lambda:js("return !!document.querySelector('#layout-next')"),"flexible range screen")
+            check(not js("return !!document.querySelector('#approve')"),"no copy before range selection")
+            set_value("#layout-header",header);set_value("#layout-start",start);set_value("#layout-end",finish)
+            if ragged: click("#layout-ragged")
+            click("#layout-next")
+            wait(lambda:js("return !!document.querySelector('#mapping-apply')"),"column configuration")
+            check(js("return document.querySelector('#mapping-apply').disabled"),"mapping confirmation required")
+            for i,role in enumerate(roles): set_value(f"#role-{i}",role,"change")
+            check(js("return document.querySelector('#mapping-apply').disabled"),"role changes invalidate confirmation")
+            click("#mapping-confirm");click("#mapping-apply")
+            wait(lambda:js("return !!document.querySelector('#approve')"),"flexible review screen")
+        def complete(expected,token_index=0):
+            text=wait(preview,"flexible safe preview")
+            data=json.loads(text.split("\n")[-1])
+            check(no_leaks(text) and "FLEX_SECRET" not in text and "FLEX_PRIVATE" not in text,"flexible output no raw private values")
+            click("#approve-check");click("#approve")
+            wait(lambda:js("return !!document.querySelector('#answer') || !!document.querySelector('#manual-copy')"),"flexible copy")
+            if js("return !!document.querySelector('#manual-copy')"):
+                check(js("return document.querySelector('#manual-copy').value")==text,"flexible manual copy matches")
+                click("#manual-done")
+            else:
+                copied=cdp("Runtime.evaluate",{"expression":"navigator.clipboard.readText()","awaitPromise":True,"returnByValue":True})["result"].get("value")
+                check(copied==text,"flexible clipboard matches")
+            js("const e=document.querySelector('#answer');e.value=arguments[0];e.dispatchEvent(new Event('input',{bubbles:true}));",data["rows"][0][token_index])
+            click("#restore")
+            check(js("return document.querySelector('#result').value")==expected,"flexible exact restore")
+            end()
+            return data
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp=Path(tmp)
+            path=tmp/"synthetic-unknown-utf16.csv"
+            path.write_bytes(b"\xff\xfe"+("仕入管理,品番,仕入額,連絡情報\r\nFLEX_SECRET_ORG,FLEX_SECRET_ITEM,2400,09012345678\r\nFLEX_SECRET_ORG,FLEX_SECRET_ITEM2,1500,09012345678\r\n").encode("utf-16-le"))
+            upload(path);wait(lambda:js("return !!document.querySelector('#layout-next')"),"unknown UTF16 header import")
+            check("文字コード：UTF-16 LE" in js("return document.body.innerText"),"unknown UTF16 recognized")
+            check(js("return document.documentElement.scrollWidth <= innerWidth+1"),"range viewport")
+            set_value("#layout-header",1);set_value("#layout-end",3);click("#layout-next")
+            wait(lambda:js("return !!document.querySelector('#mapping-apply')"),"unknown columns")
+            check(js("return [...document.querySelectorAll('[id^=role-]')].every(s=>s.value==='mask')"),"all unknown columns default masked")
+            check(js("return document.documentElement.scrollWidth <= innerWidth+1"),"mapping viewport")
+            set_value("#role-0","org","change");set_value("#role-1","item","change");set_value("#role-2","amount","change");set_value("#role-3","omit","change")
+            click("#mapping-confirm")
+            set_value("#role-1","item","change")
+            check(js("return document.querySelector('#mapping-apply').disabled && !document.querySelector('#mapping-confirm').checked"),"mapping approval invalidated on edit")
+            click("#mapping-confirm");click("#mapping-apply")
+            data=complete("FLEX_SECRET_ORG")
+            check(data["rowCount"]==2 and data["rows"][0][2]=="2400" and data["rows"][1][2]=="1500" and "仕入管理" not in data["columns"],"unknown header amounts and safe column labels")
+            path=tmp/"synthetic-title-tab.csv"
+            path.write_bytes(b"\xff\xfe"+("FLEX_PRIVATE_TITLE\r\n\r\n取引先\t商品コード\t仕入額\t電話番号\r\nFLEX_SECRET_ORG\tFLEX_SECRET_ITEM\t1200\t09012345678\r\nFLEX_SECRET_ORG\tFLEX_SECRET_ITEM2\t2500\t09012345678\r\n").encode("utf-16-le"))
+            upload(path);wait(lambda:js("return !!document.querySelector('#layout-next')"),"title and blank tab records")
+            check(js("return document.querySelector('#layout-header').value")== "3","recognized header below title suggested")
+            configure(3,4,5,["org","item","amount","omit"])
+            data=complete("FLEX_SECRET_ORG")
+            check(data["rowCount"]==2 and data["rows"][0][2]=="1200","title excluded from selected range")
+            path=tmp/"synthetic-headerless.csv"
+            path.write_text("FLEX_SECRET_NOHEADER;800\nFLEX_SECRET_NOHEADER;900",encoding="utf-8")
+            upload(path);configure(0,1,2,["mask","number"])
+            data=complete("FLEX_SECRET_NOHEADER")
+            check(data["rowCount"]==2 and data["rows"][0][1]=="800","headerless first record retained")
+            path=tmp/"synthetic-ragged.csv"
+            path.write_text("A,B,C\nFLEX_SECRET_ORG,1,2\nFLEX_SECRET_ORG,3",encoding="utf-8")
+            upload(path);wait(lambda:js("return !!document.querySelector('#layout-next')"),"ragged preview")
+            set_value("#layout-header",1);set_value("#layout-end",3);click("#layout-next")
+            check("列数が揃っていません" in js("return document.body.innerText") and not js("return !!document.querySelector('#mapping-apply')"),"ragged blocked without explicit acknowledgement")
+            configure(1,2,3,["mask","number","number"],True)
+            check(gate(),"ragged numeric review remains required")
+            confirm_click("[data-col='1'][data-decision='keep']")
+            data=complete("FLEX_SECRET_ORG")
+            check(data["rows"][1][1]=="3" and data["rows"][1][2]=="","ragged trailing blank not shifted")
+            path=tmp/"synthetic-flexible.xlsx";fixture(path)
+            with zipfile.ZipFile(path) as z: parts={name:z.read(name) for name in z.namelist()}
+            def inline(ref,value):
+                return f'<c r="{ref}" t="inlineStr"><is><t>{escape(value)}</t></is></c>'
+            body='<row r="1">'+inline("A1","FLEX_PRIVATE_TITLE")+'</row><row r="3">'+inline("A3","店舗名称")+inline("B3","売上")+'</row><row r="4">'+inline("A4","FLEX_SECRET_ORG")+'<c r="B4"><v>1500</v></c></row>'
+            parts["xl/worksheets/sheet1.xml"]=f'<worksheet xmlns="{NS}"><sheetData>{body}</sheetData></worksheet>'.encode("utf-8")
+            with zipfile.ZipFile(path,"w",compression=zipfile.ZIP_DEFLATED) as z:
+                for name,content in parts.items(): z.writestr(name,content)
+            upload(path);configure(3,4,4,["org","amount"])
+            data=complete("FLEX_SECRET_ORG")
+            check(data["rowCount"]==1 and data["rows"][0][1]=="1500","Excel arbitrary header with blank row")
     try:
         wait(lambda: http("GET","/status"),"ChromeDriver")
         result=http("POST","/session",{"capabilities":{"alwaysMatch":{"browserName":"chrome","unhandledPromptBehavior":"ignore","goog:chromeOptions":{"binary":browser_path,"args":["--headless=new","--no-sandbox","--disable-dev-shm-usage","--disable-background-networking","--disable-sync","--no-first-run","--window-size=1280,900"]},"goog:loggingPrefs":{"browser":"ALL","performance":"ALL"}}}})
@@ -222,6 +305,7 @@ def run():
             check(js("return document.documentElement.scrollWidth <= innerWidth+1"),"published mobile viewport")
             encoding_checks()
             dialect_checks()
+            flexible_checks()
             upload(ROOT/"tests/fixtures/openpyxl-delivery.xlsx")
             wait(preview,"published XLSX regression")
             check(no_leaks(preview()) and '"2401.5"' in preview(),"published XLSX regression")
@@ -342,6 +426,7 @@ def run():
             end()
         encoding_checks()
         dialect_checks()
+        flexible_checks()
         check(js("return localStorage.length===0 && sessionStorage.length===0"),"no local/session persistence")
         cache_info=cdp("Runtime.evaluate",{"expression":"(async()=>({db:(await indexedDB.databases()).length,keys:await caches.keys(),data:await Promise.all((await caches.keys()).map(async key=>{const c=await caches.open(key);return await Promise.all((await c.keys()).map(async r=>({url:r.url,text:r.url.endsWith('.png')?'':await (await c.match(r)).text()})))}))}))()","awaitPromise":True,"returnByValue":True})["result"]["value"]
         check(cache_info["db"]==0 and no_leaks(json.dumps(cache_info,ensure_ascii=False)),"no indexedDB or fixture data in caches")

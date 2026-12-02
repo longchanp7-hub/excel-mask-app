@@ -1,5 +1,5 @@
-import {decodeCSV} from '../releases/0.1.2/csv-encoding.js';
-import {parseCSV,makeJob,buildOutput,restore} from '../releases/0.1.2/core.js';
+import {decodeCSV} from '../releases/0.1.3/csv-encoding.js';
+import {parseCSV,makeJob,buildOutput,restore} from '../releases/0.1.3/core.js';
 const sample='日付,取引先,品目,数量,金額\r\n2026-12-02,架空髙橋㈱,試作①ﾊﾟｰﾂ,2,2500\r\n';
 const utf8=new TextEncoder().encode(sample);
 const cp932=Uint8Array.from(Buffer.from('93fa95742c8ee688f890e62c956996da2c909497ca2c8be08a7a0d0a323032362d31322d30322c89cb8bf3eee08bb4878a2c8e8e8dec8740cadfb0c22c322c323530300d0a','hex'));
