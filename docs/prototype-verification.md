@@ -2,6 +2,8 @@
 
 2026-12-02 JST
 
+> これは初回の試作検証の記録です。追加修正後の最新の結果は[公開前レビュー（129項目合格）](final-review.md)を参照してください。
+
 - 対象：開発ブランチ `prototype-v1`
 - テスト対象コミット：[`e781cc9`](https://github.com/longchanp7-hub/excel-mask-app/commit/e781cc9e031f6a4ce09fe3c13222278d4326dab7)
 - 実行結果：[GitHub Actions #46868271071](https://github.com/longchanp7-hub/excel-mask-app/actions/runs/46868271071)（全ステップ成功）

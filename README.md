@@ -7,15 +7,16 @@
 - [共通設計](docs/v1-design.md)
 - [実装計画](docs/implementation-plan.md)
 - [架空のサンプルCSV](samples/delivery.csv)
-- [実装・検証記録（64項目合格）](docs/prototype-verification.md)
+- [公開前レビュー（129項目合格）](docs/final-review.md)
+- [最初の試作検証の記録](docs/prototype-verification.md)
 
 ## 起動・検証
 Node 22以降で `npm test`（依存パッケージなし）。WebアプリはHTTPSまたはlocalhostから開きます。例：リポジトリのルートで `python -m http.server 8000`、http://localhost:8000/ をブラウザで開く。file:// で直接開く方法は対象外です。
 
-初回は架空サンプルで操作してください。現時点で実帳票やWindows・Android・iOS各実機、公開URLの動作は保証されていません。公開設定はまだ変更していません。
+公開前レビューで判明した問題の修正を反映し、129項目の試験が成功しています。初回は架空サンプルで操作してください。現時点で実帳票やWindows・Android・iOS各実機、公開URLの動作は保証されていません。公開設定はまだ変更していません。
 
 ## 試作版の差分
-設計時のVite/TypeScript・SheetJS・Papa Parse候補に代えて、ビルド不要の静的ES Modulesと標準ブラウザAPIを使用しました。依存パッケージと外部CDNはありません。xlsxは標準ZIP展開をWorkerで行い、制限したXMLを画面側で解析します。読み取り範囲は通常のxlsxの一部に限定し、非対応構造を拒否します。完全なExcel互換性はありません。UTF-8 CSVのみ。数値は元ブックの保存値を使用し、任意のセル表示書式は再現しません。
+設計時のVite/TypeScript・SheetJS・Papa Parse候補に代えて、ビルド不要の静的ES Modulesと標準ブラウザAPIを使用しました。依存パッケージと外部CDNはありません。xlsxは標準ZIP展開をWorkerで行い、制限したXMLを画面側で解析します。読み取り範囲は通常のxlsxの一部に限定し、非対応構造を拒否します。完全なExcel互換性はありません。UTF-8 CSVのみ。数値は元ブックの保存値を使用し、任意のセル表示書式は再現しません。限定した数値・通貨・日付書式を読み、意味を正確に扱えない書式は理由を表示して止めます。
 
 コードはリリースごとのパスに分離し、Service Workerは固定したアプリ資材だけをキャッシュします。作業中は更新を強制適用しません。今後のリリースでは新しいディレクトリ・キャッシュ版を用意し、旧資材を直ちに消さない運用が必要です。
 
