@@ -7,6 +7,7 @@
 - [共通設計](docs/v1-design.md)
 - [実装計画](docs/implementation-plan.md)
 - [架空のサンプルCSV](samples/delivery.csv)
+- [実装・検証記録（64項目合格）](docs/prototype-verification.md)
 
 ## 起動・検証
 Node 22以降で `npm test`（依存パッケージなし）。WebアプリはHTTPSまたはlocalhostから開きます。例：リポジトリのルートで `python -m http.server 8000`、http://localhost:8000/ をブラウザで開く。file:// で直接開く方法は対象外です。
