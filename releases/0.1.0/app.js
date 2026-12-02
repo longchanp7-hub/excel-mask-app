@@ -142,7 +142,7 @@ async function approveCopy(){
 function showCopying(){const p=panel("コピーしています");p.append(help("コピーが完了するまで画面を開いてください。"));main.append(p)}
 function showManual(){
  const p=panel("手動でコピー","warning"),t=el("textarea","preview");t.readOnly=true;t.value=state.approved.text;t.id="manual-copy";t.rows=8;
- append(p,help("この欄は承認済みの加工データだけです。"),t,btn("全文を選択",()=>{t.focus();t.select()}),btn("手動でコピーできたので次へ",()=>{state.stage="answer";state.message="";render()},"primary wide","manual-done"),btn("確認画面に戻る",()=>{state.approved=null;state.stage="review";state.message="";render()}));main.append(p)
+ append(p,help("この欄は承認済みの加工データだけです。"),t,btn("全文を選択",()=>{t.focus();t.select()}),btn("手動でコピーできたので次へ",()=>{state.stage="answer";state.message="";render()},"primary wide","manual-done"));main.append(p)
 }
 function showAnswer(){
  const p=panel("ChatGPTで分析");

@@ -1,5 +1,5 @@
 """Browser smoke test: only synthetic fixtures, no external AI, no dependencies."""
-import datetime, json, os, shutil, socket, subprocess, tempfile, threading, time, urllib.error, urllib.request, zipfile
+import csv, datetime, json, os, shutil, socket, subprocess, tempfile, threading, time, urllib.error, urllib.request, zipfile
 from functools import partial
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from pathlib import Path
@@ -157,6 +157,34 @@ def run():
             path=Path(tmp)/"missing.xlsx";fixture(path,missing_formula=True);upload(path)
             wait(lambda:js("return document.body.innerText.includes('計算結果のない数式')"),"reject missing formula")
             check(js("return !document.querySelector('#approve')"),"missing cached result rejected")
+            csv_path=Path(tmp)/"TEST_SECRET_FILENAME.csv"
+            with csv_path.open("w",encoding="utf-8-sig",newline="") as f:
+                writer=csv.writer(f)
+                writer.writerow(["金額","数量","品名","取引先","日付","備考","電話番号"])
+                writer.writerow(["1,234.50","2","TEST_SECRET_ITEM","TEST_SECRET_ORG","2026/11/2",'<img src="https://example.invalid/TEST_SECRET_NOTE">',"090-1234-5678"])
+            upload(csv_path)
+            wait(lambda:js("return !!document.querySelector('#approve')"),"actual UTF-8 BOM CSV import")
+            check(gate(),"CSV unknown/free-text review")
+            click("[data-col='5'][data-decision='mask']")
+            wait(preview,"CSV preview")
+            x=preview()
+            check(no_leaks(x) and "090-1234-5678" not in x and '"1234.50"' in x and "2026-11-02" in x,"actual CSV reorder, BOM, decimal and masked note")
+            click("#approve-check")
+            js("const e=document.querySelector('#task');e.value='trend';e.dispatchEvent(new Event('change',{bubbles:true}));")
+            check(gate() and js("return !document.querySelector('#approve-check').checked"),"task edit invalidates approval")
+            x=preview()
+            js("Object.defineProperty(navigator.clipboard,'writeText',{configurable:true,value:()=>Promise.reject(new DOMException('Test rejection','NotAllowedError'))});")
+            click("#approve-check");click("#approve")
+            wait(lambda:js("return !!document.querySelector('#manual-copy')"),"forced clipboard rejection")
+            check(js("return document.querySelector('#manual-copy').value")==x and not js("return !!document.querySelector('#answer')"),"clipboard rejection shows only approved fallback")
+            check("自動コピーできませんでした" in js("return document.body.innerText"),"clipboard failure is explicit")
+            click("#manual-done")
+            token=json.loads(x.split("\n")[-1])["rows"][0][5]
+            js("const e=document.querySelector('#answer');e.value=arguments[0];e.dispatchEvent(new Event('input',{bubbles:true}));",token)
+            click("#restore")
+            check("TEST_SECRET_NOTE" in js("return document.querySelector('#result').value") and not js("return !!document.querySelector('img[src*=\"example.invalid\"]')"),"restored markup remains inert text")
+            js("delete navigator.clipboard.writeText")
+            end()
         check(js("return localStorage.length===0 && sessionStorage.length===0"),"no local/session persistence")
         cache_info=cdp("Runtime.evaluate",{"expression":"(async()=>({db:(await indexedDB.databases()).length,keys:await caches.keys(),data:await Promise.all((await caches.keys()).map(async key=>{const c=await caches.open(key);return await Promise.all((await c.keys()).map(async r=>({url:r.url,text:r.url.endsWith('.png')?'':await (await c.match(r)).text()})))}))}))()","awaitPromise":True,"returnByValue":True})["result"]["value"]
         check(cache_info["db"]==0 and no_leaks(json.dumps(cache_info,ensure_ascii=False)),"no indexedDB or fixture data in caches")
