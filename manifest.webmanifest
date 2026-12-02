@@ -1,0 +1,26 @@
+{
+  "id": "./",
+  "name": "Excelマスク",
+  "short_name": "Excelマスク",
+  "description": "端末内でExcel・CSVの機密情報を仮名化するアプリ",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "lang": "ja",
+  "icons": [
+    {
+      "src": "./releases/0.1.0/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./releases/0.1.0/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

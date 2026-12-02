@@ -1,0 +1,33 @@
+name: Prototype checks
+on:
+  push:
+    branches: [prototype-v1, main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Fetch the exact public commit (no credentials)
+        shell: bash
+        run: |
+          git init .
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          git fetch --depth=1 origin "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+      - name: Pure JavaScript tests
+        run: npm test
+      - name: Japanese glyphs for visual review
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install --yes --no-install-recommends -qq fonts-noto-cjk
+      - name: Browser smoke test (synthetic data only)
+        env:
+          REVIEW_SCREENSHOTS: "1"
+        run: python3 tests/browser-smoke.py
+      - name: Two-version multi-tab update check (synthetic data only)
+        env:
+          REVIEW_SCREENSHOTS: "1"
+        run: python3 tests/update-smoke.py

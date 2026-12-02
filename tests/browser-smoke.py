@@ -1,0 +1,270 @@
+"""Browser smoke test: only synthetic fixtures, no external AI, no dependencies."""
+import csv, datetime, json, os, shutil, socket, subprocess, tempfile, threading, time, urllib.error, urllib.request, zipfile
+from functools import partial
+from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
+from pathlib import Path
+from xml.sax.saxutils import escape
+
+ROOT = Path(__file__).resolve().parents[1]
+PREFIX = "/excel-mask-app/"
+CANARIES = ["TEST_SECRET_ORG", "TEST_SECRET_ITEM", "TEST_SECRET_NOTE", "TEST_SECRET_HIDDEN", "TEST_SECRET_FILENAME", "TEST_SECRET_WRITER_ORG", "TEST_SECRET_WRITER_ITEM"]
+requests = []
+class Handler(SimpleHTTPRequestHandler):
+    def do_GET(self):
+        requests.append(("GET", self.path))
+        if not self.path.startswith(PREFIX):
+            self.send_error(404); return
+        self.path = "/" + self.path[len(PREFIX):]
+        super().do_GET()
+    def do_HEAD(self):
+        requests.append(("HEAD", self.path))
+        if not self.path.startswith(PREFIX):
+            self.send_error(404); return
+        self.path = "/" + self.path[len(PREFIX):]
+        super().do_HEAD()
+    def do_POST(self):
+        requests.append(("POST", self.path)); self.send_error(405)
+    def log_message(self, *args): pass
+
+NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+P = "http://schemas.openxmlformats.org/package/2006/relationships"
+C = "http://schemas.openxmlformats.org/package/2006/content-types"
+def fixture(path, hidden=False, missing_formula=False):
+    def inline(ref, text):
+        return f'<c r="{ref}" t="inlineStr"><is><t>{escape(text)}</t></is></c>'
+    def number(ref, text):
+        return f'<c r="{ref}"><v>{text}</v></c>'
+    headers = ["日付","取引先","品目","数量","単価","金額","備考","口座番号"]
+    first = "".join(inline(chr(65+i)+"1",v) for i,v in enumerate(headers))
+    serial = (datetime.date(2026,11,1)-datetime.date(1899,12,30)).days
+    second = number("A2",serial) + '<c r="B2" t="s"><v>0</v></c>' + inline("C2","TEST_SECRET_ITEM") + number("D2",2) + number("E2",1250) + ('<c r="F2"><f>D2*E2</f></c>' if missing_formula else '<c r="F2"><f>D2*E2</f><v>2500</v></c>') + inline("G2","TEST_SECRET_NOTE") + inline("H2","00001234")
+    hidden_row = ' hidden="1"' if hidden else ''
+    parts = {
+        "[Content_Types].xml": f'<Types xmlns="{C}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/></Types>',
+        "_rels/.rels": f'<Relationships xmlns="{P}"><Relationship Id="rId1" Type="{R}/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+        "xl/workbook.xml": f'<workbook xmlns="{NS}" xmlns:r="{R}"><sheets><sheet name="架空明細" sheetId="1" r:id="rId1"/><sheet name="TEST_SECRET_HIDDEN" sheetId="2" state="hidden" r:id="rId2"/></sheets></workbook>',
+        "xl/_rels/workbook.xml.rels": f'<Relationships xmlns="{P}"><Relationship Id="rId1" Type="{R}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="{R}/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Type="{R}/sharedStrings" Target="sharedStrings.xml"/></Relationships>',
+        "xl/sharedStrings.xml": f'<sst xmlns="{NS}"><si><r><t>TEST_SECRET_</t></r><r><t>ORG</t></r></si></sst>',
+        "xl/worksheets/sheet1.xml": f'<worksheet xmlns="{NS}"><sheetData><row r="1">{first}</row><row r="2"{hidden_row}>{second}</row></sheetData></worksheet>',
+        "xl/worksheets/sheet2.xml": f'<worksheet xmlns="{NS}"><sheetData><row r="1">{inline("A1","TEST_SECRET_HIDDEN")}</row></sheetData></worksheet>'
+    }
+    with zipfile.ZipFile(path,"w",compression=zipfile.ZIP_DEFLATED) as z:
+        for name, content in parts.items(): z.writestr(name,content.encode("utf-8"))
+
+def wait(fn, label, timeout=20):
+    limit=time.monotonic()+timeout
+    while time.monotonic()<limit:
+        try:
+            v=fn()
+            if v: return v
+        except (RuntimeError,urllib.error.URLError): pass
+        time.sleep(.15)
+    raise AssertionError("Timeout: "+label)
+
+def run():
+    server = ThreadingHTTPServer(("127.0.0.1",0),partial(Handler,directory=str(ROOT)))
+    threading.Thread(target=server.serve_forever,daemon=True).start()
+    origin=f"http://127.0.0.1:{server.server_address[1]}"
+    with socket.socket() as s:
+        s.bind(("127.0.0.1",0)); port=s.getsockname()[1]
+    base=f"http://127.0.0.1:{port}"
+    driver_path=shutil.which("chromedriver")
+    browser_path=shutil.which("google-chrome") or shutil.which("chromium")
+    assert driver_path and browser_path,"Chrome and ChromeDriver are required"
+    proc=subprocess.Popen([driver_path,f"--port={port}","--allowed-ips=127.0.0.1"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    session=None; passed=0
+    def http(method,path,data=None):
+        body=None if data is None else json.dumps(data).encode()
+        req=urllib.request.Request(base+path,data=body,headers={"Content-Type":"application/json"},method=method)
+        try:
+            with urllib.request.urlopen(req,timeout=30) as resp: return json.load(resp)["value"]
+        except urllib.error.HTTPError as e:
+            result=json.load(e).get("value",{})
+            raise RuntimeError(result.get("error","webdriver error")) from None
+    def wd(method,path="",data=None): return http(method,"/session/"+session+path,data)
+    def js(script,*args): return wd("POST","/execute/sync",{"script":script,"args":list(args)})
+    def cdp(cmd,params): return wd("POST","/goog/cdp/execute",{"cmd":cmd,"params":params})
+    def find(selector): return wd("POST","/element",{"using":"css selector","value":selector})["element-6066-11e4-a52e-4f735466cecf"]
+    def click(selector): wd("POST","/element/"+find(selector)+"/click",{})
+    def accept():
+        wd("POST","/alert/accept",{})
+    def confirm_click(selector):
+        try: click(selector)
+        except RuntimeError as e:
+            if str(e)!="unexpected alert open": raise
+        wait(lambda: wd("GET","/alert/text"),"confirm dialog"); accept()
+    def check(value,label):
+        nonlocal passed
+        if not value: raise AssertionError(label)
+        passed+=1;print("PASS",label,flush=True)
+    def navigate(url):
+        wd("POST","/url",{"url":url})
+        wait(lambda: js("return !!document.querySelector('#sample')"),"app launch")
+    def upload(path):
+        wd("POST","/element/"+find("#pick")+"/value",{"text":str(path),"value":list(str(path))})
+    def preview(): return js("return document.querySelector('#preview')?.value || ''")
+    def screenshot(name):
+        if os.environ.get("REVIEW_SCREENSHOTS") == "1":
+            encoded=cdp("Page.captureScreenshot",{"format":"png","captureBeyondViewport":False})["data"]
+            print("REVIEW_SCREENSHOT",name,encoded,flush=True)
+    def paste_text(value):
+        result=cdp("Runtime.evaluate",{"expression":"navigator.clipboard.writeText("+json.dumps(value)+")","awaitPromise":True,"returnByValue":True})
+        assert "exceptionDetails" not in result,"write synthetic clipboard"
+        js("document.querySelector('#answer').focus()")
+        wd("POST","/actions",{"actions":[{"type":"key","id":"keyboard","actions":[
+            {"type":"keyDown","value":"\ue009"},{"type":"keyDown","value":"v"},
+            {"type":"keyUp","value":"v"},{"type":"keyUp","value":"\ue009"}]}]})
+    def gate(): return js("return document.querySelector('#approve')?.disabled === true")
+    def end():
+        confirm_click("#end");wait(lambda: js("return !!document.querySelector('#sample')"),"reset")
+    def no_leaks(text):
+        return not any(x in text for x in CANARIES+["00001234"])
+    try:
+        wait(lambda: http("GET","/status"),"ChromeDriver")
+        result=http("POST","/session",{"capabilities":{"alwaysMatch":{"browserName":"chrome","unhandledPromptBehavior":"ignore","goog:chromeOptions":{"binary":browser_path,"args":["--headless=new","--no-sandbox","--disable-dev-shm-usage","--disable-background-networking","--disable-sync","--no-first-run","--window-size=1280,900"]},"goog:loggingPrefs":{"browser":"ALL","performance":"ALL"}}}})
+        session=result["sessionId"]
+        cdp("Browser.grantPermissions",{"origin":origin,"permissions":["clipboardReadWrite","clipboardSanitizedWrite"]})
+        navigate(origin+PREFIX)
+        check(js("return document.documentElement.scrollWidth <= innerWidth+1"),"desktop viewport")
+        screenshot("desktop-idle")
+        parser=cdp("Runtime.evaluate",{"expression":"import('./tests/parser.test.mjs').then(m=>m.runParserTests())","awaitPromise":True,"returnByValue":True})
+        assert "exceptionDetails" not in parser, json.dumps(parser.get("exceptionDetails"),ensure_ascii=False)
+        parser_result=parser["result"]["value"]
+        print("PASS",parser_result["passed"],"browser parser checks",flush=True)
+        click("#sample")
+        check(gate() and js("return document.querySelectorAll('button.review').length") == 2,"review blocks copy")
+        click("[data-col='7'][data-decision='omit']")
+        wait(preview,"approved preview")
+        text=preview()
+        check("架空みどり商事" not in text and "試作品A" not in text and "0000000000000000" not in text and "2500" in text,"sample masking")
+        click("#approve-check");click("#approve")
+        wait(lambda:js("return !!document.querySelector('#answer') || !!document.querySelector('#manual-copy')"),"clipboard result")
+        if js("return !!document.querySelector('#manual-copy')"):
+            check(js("return document.querySelector('#manual-copy').value")==text,"manual clipboard fallback")
+            click("#manual-done")
+        else:
+            copied=cdp("Runtime.evaluate",{"expression":"navigator.clipboard.readText()","awaitPromise":True,"returnByValue":True})["result"].get("value")
+            check(copied==text,"clipboard equals preview")
+        token=json.loads(text.split("\n")[-1])["rows"][0][1]
+        unknown=token.replace(token.split(":")[1],"B"*32)
+        js("const e=document.querySelector('#answer');e.value=arguments[0];e.dispatchEvent(new Event('input',{bubbles:true}));",token+" "+unknown)
+        click("#restore")
+        check("架空みどり商事" in js("return document.querySelector('#result').value") and unknown in js("return document.querySelector('#result').value"),"known and unknown restoration")
+        js("const e=document.querySelector('#answer');e.value='保持する下書き';e.dispatchEvent(new Event('input',{bubbles:true}));e.setSelectionRange(e.value.length,e.value.length)")
+        paste_text("X"*250001)
+        wait(lambda:js("return document.querySelector('#answer-error')?.textContent.includes('貼り付けを中止')"),"oversized native paste rejection")
+        check(js("return document.querySelector('#answer').value")=="保持する下書き","oversized native paste preserves draft without truncation")
+        paste_text("X"*(250001-len("保持する下書き")))
+        check(js("return document.querySelector('#answer').value")=="保持する下書き","combined draft and pasted text enforce full length limit")
+        js("document.querySelector('#answer').select()")
+        paste_text("X"*250000)
+        wait(lambda:js("return document.querySelector('#answer').value.length")==250000,"exact limit replaces selected draft")
+        check(js("return document.querySelector('#answer').value==='X'.repeat(250000) && document.querySelector('#answer-error').hidden"),"native paste accepts exact limit with selection replacement")
+        js("document.querySelector('#answer').select()")
+        paste_text("A\r\n"*100000+"Z")
+        wait(lambda:js("return document.querySelector('#answer').value.endsWith('Z')"),"native Windows line ending paste")
+        check(js("return document.querySelector('#answer').value==='A\\n'.repeat(100000)+'Z'"),"Windows clipboard newlines use textarea length without truncation")
+        js("document.querySelector('#answer').select()")
+        paste_text(token)
+        wait(lambda:js("return document.querySelector('#answer').value")==token,"native token paste")
+        click("#restore")
+        check(js("return document.querySelector('#result').value")=="架空みどり商事","valid native paste restores after rejected paste")
+        with tempfile.TemporaryDirectory() as download:
+            cdp("Browser.setDownloadBehavior",{"behavior":"allow","downloadPath":download})
+            expected=js("return document.querySelector('#result').value")
+            click("#save-result")
+            saved=Path(download)/"復元結果.txt"
+            wait(lambda:saved.exists(),"explicit text download")
+            check(saved.read_text(encoding="utf-8")==expected,"explicit result file exactly matches displayed restored text")
+        end()
+        check("架空みどり商事" not in js("return document.body.innerText"),"end clears displayed work")
+        cdp("Emulation.setDeviceMetricsOverride",{"width":390,"height":844,"deviceScaleFactor":2,"mobile":True})
+        check(js("return document.documentElement.scrollWidth <= innerWidth+1"),"mobile viewport")
+        upload(ROOT/"tests/fixtures/openpyxl-delivery.xlsx")
+        wait(preview,"independent writer workbook")
+        independent=preview()
+        check(no_leaks(independent) and '"2026-11-01"' in independent and '"2401.5"' in independent,"independent writer xlsx dates, formatted amounts and masking")
+        end()
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/"TEST_SECRET_FILENAME.xlsx"; fixture(path)
+            upload(path)
+            wait(lambda:js("return !!document.querySelector('#approve')"),"real xlsx import")
+            check(gate() and "非表示シート 1枚を除外" in js("return document.body.innerText"),"xlsx deflate, shared strings, hidden sheet, formula review")
+            confirm_click("[data-col='5'][data-decision='keep']")
+            click("[data-col='6'][data-decision='omit']")
+            wait(preview,"xlsx preview")
+            x=preview()
+            check(no_leaks(x) and "2026-11-01" in x and '"2500"' in x and '"1250"' in x,"xlsx values and exclusions")
+            check(js("return document.documentElement.scrollWidth <= innerWidth+1"),"mobile table fits viewport")
+            js("scrollTo(0,0)")
+            screenshot("mobile-review")
+            end()
+            path=Path(tmp)/"hidden.xlsx"; fixture(path,hidden=True);upload(path)
+            wait(lambda:js("return document.body.innerText.includes('非表示の行')"),"reject hidden rows")
+            check(js("return !document.querySelector('#approve')"),"hidden row rejected")
+            path=Path(tmp)/"missing.xlsx";fixture(path,missing_formula=True);upload(path)
+            wait(lambda:js("return document.body.innerText.includes('計算結果のない数式')"),"reject missing formula")
+            check(js("return !document.querySelector('#approve')"),"missing cached result rejected")
+            csv_path=Path(tmp)/"TEST_SECRET_FILENAME.csv"
+            with csv_path.open("w",encoding="utf-8-sig",newline="") as f:
+                writer=csv.writer(f)
+                writer.writerow(["金額","数量","品名","取引先","日付","備考","電話番号"])
+                writer.writerow(["1,234.50","2","TEST_SECRET_ITEM","TEST_SECRET_ORG","2026/11/2",'<img src="https://example.invalid/TEST_SECRET_NOTE">',"090-1234-5678"])
+            upload(csv_path)
+            wait(lambda:js("return !!document.querySelector('#approve')"),"actual UTF-8 BOM CSV import")
+            check(gate(),"CSV unknown/free-text review")
+            click("[data-col='5'][data-decision='mask']")
+            wait(preview,"CSV preview")
+            x=preview()
+            check(no_leaks(x) and "090-1234-5678" not in x and '"1234.50"' in x and "2026-11-02" in x,"actual CSV reorder, BOM, decimal and masked note")
+            click("#approve-check")
+            js("const e=document.querySelector('#task');e.value='trend';e.dispatchEvent(new Event('change',{bubbles:true}));")
+            check(gate() and js("return !document.querySelector('#approve-check').checked"),"task edit invalidates approval")
+            x=preview()
+            js("Object.defineProperty(navigator.clipboard,'writeText',{configurable:true,value:()=>Promise.reject(new DOMException('Test rejection','NotAllowedError'))});")
+            click("#approve-check");click("#approve")
+            wait(lambda:js("return !!document.querySelector('#manual-copy')"),"forced clipboard rejection")
+            check(js("return document.querySelector('#manual-copy').value")==x and not js("return !!document.querySelector('#answer')"),"clipboard rejection shows only approved fallback")
+            check("自動コピーできませんでした" in js("return document.body.innerText"),"clipboard failure is explicit")
+            click("#manual-done")
+            js("scrollTo(0,0)")
+            screenshot("mobile-answer")
+            token=json.loads(x.split("\n")[-1])["rows"][0][5]
+            js("const e=document.querySelector('#answer');e.value=arguments[0];e.dispatchEvent(new Event('input',{bubbles:true}));",token)
+            click("#restore")
+            check("TEST_SECRET_NOTE" in js("return document.querySelector('#result').value") and not js("return !!document.querySelector('img[src*=\"example.invalid\"]')"),"restored markup remains inert text")
+            js("delete navigator.clipboard.writeText")
+            end()
+        check(js("return localStorage.length===0 && sessionStorage.length===0"),"no local/session persistence")
+        cache_info=cdp("Runtime.evaluate",{"expression":"(async()=>({db:(await indexedDB.databases()).length,keys:await caches.keys(),data:await Promise.all((await caches.keys()).map(async key=>{const c=await caches.open(key);return await Promise.all((await c.keys()).map(async r=>({url:r.url,text:r.url.endsWith('.png')?'':await (await c.match(r)).text()})))}))}))()","awaitPromise":True,"returnByValue":True})["result"]["value"]
+        check(cache_info["db"]==0 and no_leaks(json.dumps(cache_info,ensure_ascii=False)),"no indexedDB or fixture data in caches")
+        check(all(method in ("GET","HEAD") and no_leaks(url) for method,url in requests),"local HTTP requests contain no fixture data")
+        logs=wd("POST","/log",{"type":"performance"})
+        http_events=[]
+        for entry in logs:
+            message=json.loads(entry["message"])["message"]
+            if message.get("method")=="Network.requestWillBeSent":
+                req=message["params"]["request"]
+                if req["url"].startswith(("http://","https://")): http_events.append(req)
+        check(all(r["url"].startswith(origin+"/") and no_leaks(r["url"]+r.get("postData","")) for r in http_events),"page network uses app origin only")
+        wait(lambda:cdp("Runtime.evaluate",{"expression":"navigator.serviceWorker.getRegistration().then(r=>!!r?.active)","awaitPromise":True,"returnByValue":True})["result"].get("value"),"worker")
+        # Initial registration does not claim open clients; reload to become controlled.
+        navigate(origin+PREFIX)
+        wait(lambda:js("return !!navigator.serviceWorker.controller"),"service worker control")
+        check(js("return !!navigator.serviceWorker.controller"),"PWA worker active")
+        cdp("Network.emulateNetworkConditions",{"offline":True,"latency":0,"downloadThroughput":0,"uploadThroughput":0})
+        navigate(origin+PREFIX+"?offline=1")
+        check(js("return !!document.querySelector('#sample')"),"offline app launch")
+        cdp("Network.emulateNetworkConditions",{"offline":False,"latency":0,"downloadThroughput":-1,"uploadThroughput":-1})
+        errors=wd("POST","/log",{"type":"browser"})
+        # Browser may report the intentionally unavailable offline update. Unexpected JS errors fail.
+        check(not any("Uncaught" in e.get("message","") for e in errors),"no uncaught browser JS errors")
+        print(f"PASS {passed} browser checks",flush=True)
+    finally:
+        if session:
+            try: wd("DELETE")
+            except Exception: pass
+        proc.terminate();proc.wait(timeout=10)
+        server.shutdown();server.server_close()
+if __name__=="__main__": run()
