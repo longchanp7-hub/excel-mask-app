@@ -122,6 +122,29 @@ def run():
         confirm_click("#end");wait(lambda: js("return !!document.querySelector('#sample')"),"reset")
     def no_leaks(text):
         return not any(x in text for x in CANARIES+["00001234"])
+    def drag_drop_checks():
+        def drag(names, target="#file-drop", kind="drop"):
+            return js("""
+                const transfer=new DataTransfer();
+                for (const name of arguments[0]) transfer.items.add(new File(
+                  ["日付,取引先,品名,数量,金額"+String.fromCharCode(10)+"2026-12-03,TEST_SECRET_ORG,TEST_SECRET_ITEM,2,1250"],
+                  name,{type:"text/csv"}));
+                document.querySelector(arguments[1]).dispatchEvent(
+                  new DragEvent(arguments[2],{dataTransfer:transfer,bubbles:true,cancelable:true}));
+                return document.querySelector("#file-drop").hasAttribute("data-file-drag");
+            """, names, target, kind)
+        check(drag(["synthetic.csv"],kind="dragover"),"incoming file highlights the drop target")
+        check(not drag(["synthetic.csv"],target="#main",kind="dragover"),"outside area clears highlight")
+        drag(["one.csv","two.csv"])
+        check(js("return document.body.innerText.includes('ファイルは1つずつ追加してください')"),"multiple dropped files are rejected")
+        drag(["synthetic.txt"])
+        check(js("return document.body.innerText.includes('xlsxまたはCSVファイルを選んでください')"),"dropped wrong extension uses normal validation")
+        drag(["synthetic.csv"])
+        x=wait(preview,"dropped CSV preview")
+        check(no_leaks(x) and "1250" in x,"drop uses the same masked preview")
+        drag(["replacement.csv"],target="#main")
+        check(preview()==x,"dropping during review preserves current work")
+        end()
     def encoding_checks():
         org="架空髙橋㈱"; item="試作①ﾊﾟｰﾂ"
         source=f"日付,取引先,品目,数量,金額\r\n2026-12-02,{org},{item},2,2500\r\n"
@@ -306,6 +329,7 @@ def run():
             encoding_checks()
             dialect_checks()
             flexible_checks()
+            drag_drop_checks()
             upload(ROOT/"tests/fixtures/openpyxl-delivery.xlsx")
             wait(preview,"published XLSX regression")
             check(no_leaks(preview()) and '"2401.5"' in preview(),"published XLSX regression")
@@ -427,6 +451,7 @@ def run():
         encoding_checks()
         dialect_checks()
         flexible_checks()
+        drag_drop_checks()
         check(js("return localStorage.length===0 && sessionStorage.length===0"),"no local/session persistence")
         cache_info=cdp("Runtime.evaluate",{"expression":"(async()=>({db:(await indexedDB.databases()).length,keys:await caches.keys(),data:await Promise.all((await caches.keys()).map(async key=>{const c=await caches.open(key);return await Promise.all((await c.keys()).map(async r=>({url:r.url,text:r.url.endsWith('.png')?'':await (await c.match(r)).text()})))}))}))()","awaitPromise":True,"returnByValue":True})["result"]["value"]
         check(cache_info["db"]==0 and no_leaks(json.dumps(cache_info,ensure_ascii=False)),"no indexedDB or fixture data in caches")

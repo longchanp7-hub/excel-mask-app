@@ -1,5 +1,5 @@
-import {parseCSV,parseCSVFile,makeJob,buildOutput,restore,reviewCount,reviewColumn,setDecision} from '../releases/0.1.3/core.js';
-import {decodeCSV} from '../releases/0.1.3/csv-encoding.js';
+import {parseCSV,parseCSVFile,makeJob,buildOutput,restore,reviewCount,reviewColumn,setDecision} from '../releases/0.1.4/core.js';
+import {decodeCSV} from '../releases/0.1.4/csv-encoding.js';
 const H='日付,取引先,品目,数量,金額';
 const id='A'.repeat(32);
 let n=0;const ok=(v,label)=>{if(!v)throw Error('FAIL '+label);n++;console.log('PASS '+label)};
