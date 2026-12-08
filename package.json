@@ -1,9 +1,9 @@
 {
   "name": "excel-mask-app",
   "private": true,
-  "version": "0.1.4",
+  "version": "0.1.5",
   "type": "module",
   "scripts": {
-    "test": "node tests/core.test.mjs && node tests/zip.test.mjs && node tests/csv-encoding.test.mjs && node tests/csv-format.test.mjs && node tests/generic.test.mjs"
+    "test": "node tests/core.test.mjs && node tests/zip.test.mjs && node tests/csv-encoding.test.mjs && node tests/csv-format.test.mjs && node tests/generic.test.mjs && node tests/file-picker.test.mjs"
   }
 }

@@ -7,19 +7,19 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Excelマスク</title>
 <link rel="manifest" href="./manifest.webmanifest">
-<link rel="icon" href="./releases/0.1.4/icon-192.png">
-<link rel="apple-touch-icon" href="./releases/0.1.4/icon-192.png">
-<link rel="stylesheet" href="./releases/0.1.4/style.css">
-<script type="module" src="./releases/0.1.4/app.js"></script>
+<link rel="icon" href="./releases/0.1.5/icon-192.png">
+<link rel="apple-touch-icon" href="./releases/0.1.5/icon-192.png">
+<link rel="stylesheet" href="./releases/0.1.5/style.css">
+<script type="module" src="./releases/0.1.5/app.js"></script>
 </head>
 <body>
-<header class="top"><div class="brand"><img src="./releases/0.1.4/icon-192.png" alt="" width="34" height="34"><div><strong>Excelマスク</strong><small>試作版 0.1.4</small></div></div><div class="top-actions"><button id="install" class="quiet" type="button">アプリとして使う</button><button id="end" class="quiet" type="button" hidden>終了</button></div></header>
+<header class="top"><div class="brand"><img src="./releases/0.1.5/icon-192.png" alt="" width="34" height="34"><div><strong>Excelマスク</strong><small>試作版 0.1.5</small></div></div><div class="top-actions"><button id="install" class="quiet" type="button">アプリとして使う</button><button id="end" class="quiet" type="button" hidden>終了</button></div></header>
 <div class="layout">
 <nav class="steps" aria-label="作業の流れ"><span id="step1">1 取り込み</span><span id="step2">2 確認・コピー</span><span id="step3">3 結果を復元</span></nav>
 <div id="update" class="notice" role="status" hidden></div>
 <main id="main" aria-live="polite"><section class="welcome"><h1>機密情報を伏せて、AIへ。</h1><p>アプリを読み込んでいます。</p></section></main>
 <noscript>JavaScriptを有効にしてください。このアプリは端末内で処理します。</noscript>
-<footer class="composer" id="composer"><div class="composer-inner" id="file-drop"><input id="pick" type="file" accept=".xlsx,.csv" hidden><button class="add" id="add" type="button"><span aria-hidden="true">＋</span> ファイルを追加</button><div class="composer-caption">Excel・CSV <span class="drop-hint">をここにドロップ</span><br>端末内処理</div></div><p class="footer-note">加工後の内容を確認してからコピーします。元ファイルはアップロードしません。</p></footer>
+<footer class="composer" id="composer"><div class="composer-inner" id="file-drop"><input id="pick" type="file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden><button class="add" id="add" type="button"><span aria-hidden="true">＋</span> ファイルを追加</button><div class="composer-caption">Excel・CSV <span class="drop-hint">をここにドロップ</span><br>端末内処理</div></div><p class="footer-note">加工後の内容を確認してからコピーします。元ファイルはアップロードしません。</p></footer>
 </div>
 </body>
 </html>

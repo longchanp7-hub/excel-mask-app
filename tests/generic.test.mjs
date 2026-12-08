@@ -1,5 +1,5 @@
-import {parseFlexibleCSV,suggestedHeader,prepareRange,makeGenericJob,ROLES} from '../releases/0.1.4/generic.js';
-import {parseCSVFile,reviewCount,buildOutput,restore,reviewColumn,cell} from '../releases/0.1.4/core.js';
+import {parseFlexibleCSV,suggestedHeader,prepareRange,makeGenericJob,ROLES} from '../releases/0.1.5/generic.js';
+import {parseCSVFile,reviewCount,buildOutput,restore,reviewColumn,cell} from '../releases/0.1.5/core.js';
 const id='A'.repeat(32);let n=0;
 const ok=(v,label)=>{if(!v)throw Error('FAIL '+label);n++;console.log('PASS '+label)};
 const rejects=(fn,label,pattern)=>{let e;try{fn()}catch(err){e=err}ok(e instanceof Error&&(!pattern||pattern.test(e.message)),label)};
