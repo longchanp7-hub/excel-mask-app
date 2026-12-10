@@ -2,9 +2,9 @@
 *{box-sizing:border-box}body{margin:0;background:#f4f6f8;color:#182433;font:15px "Segoe UI",Meiryo,sans-serif}header,main,footer{max-width:1600px;margin:auto;padding:16px 26px}header{display:flex;align-items:center;gap:12px;justify-content:space-between}h1{font-size:26px;margin:0}h2{font-size:18px;margin:0}small,footer{color:#4f6274}main{padding-top:0}.panes{display:grid;grid-template-columns:minmax(0,1fr) 56px minmax(0,1fr);min-width:720px}.pane{border:1px solid #cbd5df;border-radius:14px;background:white;min-width:0;overflow:hidden}.pane.ready{outline:3px solid #176b68}.bar{height:66px;padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid #e0e6ee}.center{display:grid;place-content:center;color:#146a64;font-size:26px;font-weight:bold}.scroll{height:clamp(280px,62vh,740px);overflow:auto}.blank{height:100%;display:grid;place-content:center;text-align:center;color:#526575;padding:24px}.blank strong{color:#162c3a;font-size:21px}.blank p{margin:.45em 0}button,select{font:inherit;border-radius:8px;border:1px solid #b9c9d2;padding:8px 12px;background:white;color:#163446}button{cursor:pointer}button.primary{background:#126760;border-color:#126760;color:white;font-weight:700}button:disabled{cursor:not-allowed;opacity:.52}button:focus-visible,select:focus-visible{outline:3px solid #2075a6;outline-offset:2px}.info{min-height:1.4em;display:flex;gap:14px;align-items:center;margin:0 0 10px}.info select{max-width:240px}#notice{margin:0;overflow-wrap:anywhere}.warn{color:#973620}table{border-collapse:separate;border-spacing:0;table-layout:fixed;width:max-content;min-width:100%;font-size:14px}th,td{padding:5px 8px;height:34px;border-right:1px solid #e3e9ef;border-bottom:1px solid #e3e9ef;width:150px;max-width:150px;min-width:150px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-align:left}th{position:sticky;top:0;background:#edf2f7;z-index:1}th button{width:100%;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:2px 5px}th:first-child,td:first-child{width:52px;min-width:52px;max-width:52px;text-align:right;background:#f2f5f8;color:#566a7d}.changed{background:#e2f6ed;color:#115e4c}.snip{background:#fff4d7}footer{padding-top:0}
 </style></head><body><header><h1>Excelマスク <small>PC試作</small></h1><small>端末内で処理 · アップロードなし</small></header><main>
 <div class="info"><p id="notice" role="status">左にファイルを落としてください。</p><label id="chooseWrap" hidden><span id="chooseLabel">区切り</span> <select id="choose"></select></label></div>
-<div class="panes"><section class="pane" id="left"><div class="bar"><h2>元の表</h2><button id="pick">ファイルを選ぶ</button><input type="file" id="file" accept=".csv,.tsv,.xlsx,text/csv,text/tab-separated-values,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></div><div id="source" class="scroll"><div class="blank"><strong>ここにドラッグ＆ドロップ</strong><p>Excel（.xlsx）・CSV・TSV</p></div></div></section>
+<div class="panes"><section class="pane" id="left"><div class="bar"><h2>元の表</h2><div><button id="company" disabled>会社名だけ伏せる</button> <button id="pick">ファイルを選ぶ</button></div><input type="file" id="file" accept=".csv,.tsv,.xlsx,text/csv,text/tab-separated-values,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></div><div id="source" class="scroll"><div class="blank"><strong>ここにドラッグ＆ドロップ</strong><p>Excel（.xlsx）・CSV・TSV</p></div></div></section>
 <div class="center" aria-hidden="true">→</div><section class="pane"><div class="bar"><h2>マスク結果</h2><div><button id="mask" class="primary" disabled>マスク</button> <button id="save" disabled>ダウンロード</button></div></div><div id="result" class="scroll"><div class="blank">「マスク」を押すと、ここに結果が出ます。</div></div></section></div></main>
-<footer>列見出しを押すと、その列を伏せる／残すを切り替えられます。残した列も含め、ダウンロード前に右の表を確認してください。</footer><script>
+<footer>初期設定は全列を伏せます。「会社名だけ伏せる」か、列見出しで調整できます。残した列も含め、ダウンロード前に右の表を確認してください。</footer><script>
 // Dependency-free masking core; untrusted strings are data only.
 const LIMITS={"file":5242880,"rows":5000,"cols":50,"cells":50000,"cell":32000,"copy":100000,"answer":250000,"inflate":52428800,"xml":8388608,"ms":15000};
 const FIELDS=[
@@ -901,6 +901,9 @@ function buildMask(rows,flags,knownHeader){
  }));
  return {result,hit};
 }
+const companyLabels=new Set("会社名 企業名 法人名 得意先 得意先名 取引先 取引先名 仕入先 仕入先名 販売先 販売先名 メーカー メーカー名 製造元 納入先 納入先名 サプライヤー 会社 企業 法人 vendor supplier company companyname manufacturer".split(" "));
+const companyKey=v=>v.normalize("NFKC").replace(/[\s_・-]+/g,"").toLowerCase();
+function companyFlags(header){return header.map(v=>companyLabels.has(companyKey(v)))}
 const standard=new Set("日付 時刻 時間 時間帯 会社名 取引先 顧客名 氏名 メール 品目 数量 金額 在庫数 品目コード 仕入先 備考 決済方法 合計 総売上高 純売上高 手数料 税金".split(" "));
 const state={id:0,rows:null,out:null,flags:[],table:null,book:null,header:null,confirm:false};
 function msg(text,warn=false){get("notice").textContent=text;get("notice").classList.toggle("warn",warn)}
@@ -909,7 +912,7 @@ function clearOutput(){state.out=null;get("save").disabled=true;emptyPane(get("r
 function draw(target,rows,isResult=false){
  const t=document.createElement("table"), h=t.createTHead().insertRow();const labels=["行",...state.flags.map((f,i)=>"列 "+(i+1))];
  labels.forEach((s,i)=>{const th=document.createElement("th");if(!isResult&&i>0){
-  const b=document.createElement("button");b.textContent=s+(state.flags[i-1]?" · 伏せる":" · 残す");b.setAttribute("aria-pressed",String(state.flags[i-1]));b.onclick=()=>{state.flags[i-1]=!state.flags[i-1];b.textContent=s+(state.flags[i-1]?" · 伏せる":" · 残す");b.setAttribute("aria-pressed",String(state.flags[i-1]));clearOutput();msg("列の設定を変更しました。もう一度「マスク」を押してください。")};th.appendChild(b);
+  const b=document.createElement("button");const label=state.header?(state.rows[0][i-1]||s):s;b.title=label;b.textContent=label+(state.flags[i-1]?" · 伏せる":" · 残す");b.setAttribute("aria-pressed",String(state.flags[i-1]));b.onclick=()=>{state.flags[i-1]=!state.flags[i-1];b.textContent=label+(state.flags[i-1]?" · 伏せる":" · 残す");b.setAttribute("aria-pressed",String(state.flags[i-1]));clearOutput();msg("列の設定を変更しました。もう一度「マスク」を押してください。")};th.appendChild(b);
  }else th.textContent=s;h.appendChild(th)});
  const body=t.createTBody();
  rows.slice(0,500).forEach((r,k)=>{const tr=body.insertRow();tr.insertCell().textContent=String(k+1);r.forEach((v,c)=>{const td=tr.insertCell();td.textContent=v;td.title=v;if(isResult&&v!==state.rows[k][c])td.className="changed"})});
@@ -922,14 +925,15 @@ function layout(t,date1904=false){
  const rows=t.rows.map(r=>Array.from({length:n},(_,i)=>renderCell(r[i],date1904)));
  state.rows=rows;
  state.ragged=Boolean(t.delimiter)&&t.rows.some(r=>r.some(c=>c.value!=="")&&r.length!==n);
- state.header=rows[0].filter(v=>standard.has(v)).length>=2?rows[0].map(v=>standard.has(v)?v:null):null;
+ state.header=rows[0].filter(v=>standard.has(v)||companyLabels.has(companyKey(v))).length>=2?rows[0].map(v=>standard.has(v)||companyLabels.has(companyKey(v))?v:null):null;
+ get("company").disabled=!state.header||!companyFlags(rows[0]).some(Boolean)||state.ragged||state.confirm;
  state.flags=Array(n).fill(true);draw(get("source"),rows);
  get("mask").disabled=state.confirm||state.ragged;
  msg(state.ragged?"列数が揃わない行があります。区切りを確認してください。推測で補正・出力しません。":state.confirm?"区切りが複数ありそうです。左の表を見て「この区切りで確定」を押してください。":rows.length+"行 × "+n+"列"+(rows.length>500?"（表示は先頭500行、出力は全行）":"")+(t.delimiter?" · "+sepNames[t.delimiter]+"区切り":""),state.ragged||state.confirm);
 }
 async function openFile(file){
  if(!file)return;
- const id=++state.id;get("chooseWrap").hidden=true;get("chooseWrap").querySelector("button")?.remove();get("mask").disabled=true;state.rows=null;state.confirm=false;state.book=null;clearOutput();
+ const id=++state.id;get("company").disabled=true;get("chooseWrap").hidden=true;get("chooseWrap").querySelector("button")?.remove();get("mask").disabled=true;state.rows=null;state.confirm=false;state.book=null;clearOutput();
  emptyPane(get("source"),"読み込み中…");msg("ファイルを確認しています…");
  try{
   if(!file.size||file.size>LIMITS.file)throw Error("空のファイル、または上限（5 MiB）を超えています。");
@@ -955,7 +959,12 @@ async function openFile(file){
   }else throw Error("Excel（.xlsx）、CSV、TSVを選んでください。");
  }catch(e){if(id===state.id)reject(e)}
 }
-function reject(e){state.rows=null;get("mask").disabled=true;clearOutput();emptyPane(get("source"),"別のファイルを選んでください。");msg(e.message||"読み込めません。",true)}
+function reject(e){get("company").disabled=true;state.rows=null;get("mask").disabled=true;clearOutput();emptyPane(get("source"),"別のファイルを選んでください。");msg(e.message||"読み込めません。",true)}
+get("company").onclick=()=>{
+ if(!state.header||!state.rows||state.ragged||state.confirm)return;
+ state.flags=companyFlags(state.rows[0]);draw(get("source"),state.rows);clearOutput();
+ msg("会社名の列だけ選びました。備考など別の列にも会社名があれば、その列も伏せてください。");
+};
 get("pick").onclick=()=>get("file").click();
 get("file").onchange=e=>{void openFile(e.target.files[0]);e.target.value=""};
 for(const k of ["dragover","drop"])document.addEventListener(k,e=>{if(Array.from(e.dataTransfer?.types||[]).includes("Files"))e.preventDefault()});
