@@ -1,9 +1,9 @@
-<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'"><title>Excelマスク PC試作 v0.2.0-preview.4</title><style>
-*{box-sizing:border-box}body{margin:0;background:#f4f6f8;color:#182433;font:15px "Segoe UI",Meiryo,sans-serif}header,main,footer{max-width:1600px;margin:auto;padding:16px 26px}header{display:flex;align-items:center;gap:12px;justify-content:space-between}h1{font-size:26px;margin:0}h2{font-size:18px;margin:0}small,footer{color:#4f6274}main{padding-top:0}.panes{display:grid;grid-template-columns:minmax(0,1fr) 104px minmax(0,1fr);min-width:720px}.pane{border:1px solid #cbd5df;border-radius:14px;background:white;min-width:0;overflow:hidden}.pane.ready{outline:3px solid #176b68}.bar{height:66px;padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid #e0e6ee}.center{display:grid;place-content:center;color:#146a64;font-size:26px;font-weight:bold}.mask-action{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:48px;padding:0 8px;white-space:nowrap}.mask-arrow{font-size:24px;line-height:1}.mask-action:not(:disabled):hover{background:#0d504b}.scroll{height:clamp(280px,62vh,740px);overflow:auto}.blank{height:100%;display:grid;place-content:center;text-align:center;color:#526575;padding:24px}.blank strong{color:#162c3a;font-size:21px}.blank p{margin:.45em 0}button,select{font:inherit;border-radius:8px;border:1px solid #b9c9d2;padding:8px 12px;background:white;color:#163446}button{cursor:pointer}button.primary{background:#126760;border-color:#126760;color:white;font-weight:700}button:disabled{cursor:not-allowed;opacity:.52}button:focus-visible,select:focus-visible{outline:3px solid #2075a6;outline-offset:2px}.info{min-height:1.4em;display:flex;gap:14px;align-items:center;margin:0 0 10px}.info select{max-width:240px}#notice{margin:0;overflow-wrap:anywhere}.warn{color:#973620}table{border-collapse:separate;border-spacing:0;table-layout:fixed;width:max-content;min-width:100%;font-size:14px}th,td{padding:5px 8px;height:34px;border-right:1px solid #e3e9ef;border-bottom:1px solid #e3e9ef;width:150px;max-width:150px;min-width:150px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-align:left}th{position:sticky;top:0;background:#edf2f7;z-index:1}th{vertical-align:top}th button.column-toggle{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-height:48px;width:100%;text-align:left;padding:4px 6px}.start-mode{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:8px 14px;background:#f7f9fb;border-bottom:1px solid #e0e6ee}.start-mode button{padding:4px 8px}.start-mode button[aria-pressed="true"]{background:#e3eaf2;border-color:#667c92;font-weight:700}#source th.mask-pending{background:#fce4e4}#source td.mask-pending{background:#fff0f0;color:#182433}.column-name{display:block;width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.column-state{display:block;white-space:nowrap;padding:1px 5px;border-radius:4px;color:#344459;background:#edf1f6;font-size:12px;font-weight:700}.column-toggle[aria-pressed="true"]{border-color:#e3a6aa;background:#fff6f6}.column-toggle[aria-pressed="true"] .column-state{color:#fff;background:#a2222c} .pane:has(#result table) th{height:58px}th:first-child,td:first-child{width:52px;min-width:52px;max-width:52px;text-align:right;background:#f2f5f8;color:#566a7d}.changed{background:#fff0ef;color:#951c25;font-weight:700}.snip{background:#fff4d7}footer{padding-top:0}
-</style></head><body><header><h1>Excelマスク <small>PC試作 v0.2.0-preview.4</small></h1><small>端末内で処理 · アップロードなし</small></header><main>
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'"><title>Excelマスク PC試作 v0.2.0-preview.5</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f8;color:#182433;font:15px "Segoe UI",Meiryo,sans-serif}header,main,footer{max-width:1600px;margin:auto;padding:16px 26px}header{display:flex;align-items:center;gap:12px;justify-content:space-between}h1{font-size:26px;margin:0}h2{font-size:18px;margin:0}small,footer{color:#4f6274}main{padding-top:0}.panes{display:grid;grid-template-columns:minmax(0,1fr) 122px minmax(0,1fr);min-width:720px}.pane{border:1px solid #cbd5df;border-radius:14px;background:white;min-width:0;overflow:hidden}.pane.ready{outline:3px solid #176b68}.bar{height:66px;padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid #e0e6ee}.center{display:grid;place-content:center;gap:10px;color:#146a64;font-size:26px;font-weight:bold}.mask-action{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:48px;padding:0 8px;white-space:nowrap}.mask-arrow{font-size:24px;line-height:1}.mask-action:not(:disabled):hover{background:#0d504b}.scroll{height:clamp(280px,62vh,740px);overflow:auto}.blank{height:100%;display:grid;place-content:center;text-align:center;color:#526575;padding:24px}.blank strong{color:#162c3a;font-size:21px}.blank p{margin:.45em 0}button,select{font:inherit;border-radius:8px;border:1px solid #b9c9d2;padding:8px 12px;background:white;color:#163446}button{cursor:pointer}button.primary{background:#126760;border-color:#126760;color:white;font-weight:700}button:disabled{cursor:not-allowed;opacity:.52}button:focus-visible,select:focus-visible{outline:3px solid #2075a6;outline-offset:2px}.info{min-height:1.4em;display:flex;gap:14px;align-items:center;margin:0 0 10px}.info select{max-width:240px}#notice{margin:0;overflow-wrap:anywhere}.warn{color:#973620}table{border-collapse:separate;border-spacing:0;table-layout:fixed;width:max-content;min-width:100%;font-size:14px}th,td{padding:5px 8px;height:34px;border-right:1px solid #e3e9ef;border-bottom:1px solid #e3e9ef;width:150px;max-width:150px;min-width:150px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-align:left}th{position:sticky;top:0;background:#edf2f7;z-index:1}th{vertical-align:top}th button.column-toggle{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-height:48px;width:100%;text-align:left;padding:4px 6px}.start-mode{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:8px 14px;background:#f7f9fb;border-bottom:1px solid #e0e6ee}.start-mode button{padding:4px 8px}.start-mode button[aria-pressed="true"]{background:#e3eaf2;border-color:#667c92;font-weight:700}#source th.mask-pending{background:#fce4e4}#source td.mask-pending{background:#fff0f0;color:#182433}.column-name{display:block;width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.column-state{display:block;white-space:nowrap;padding:1px 5px;border-radius:4px;color:#344459;background:#edf1f6;font-size:12px;font-weight:700}.column-toggle[aria-pressed="true"]{border-color:#e3a6aa;background:#fff6f6}.column-toggle[aria-pressed="true"] .column-state{color:#fff;background:#a2222c} .pane:has(#result table) th{height:58px}th:first-child,td:first-child{width:52px;min-width:52px;max-width:52px;text-align:right;background:#f2f5f8;color:#566a7d}.restored-cell{background:#e2f6ed;color:#115e4c;font-weight:700}.changed{background:#fff0ef;color:#951c25;font-weight:700}.snip{background:#fff4d7}footer{padding-top:0}
+</style></head><body><header><h1>Excelマスク <small>PC試作 v0.2.0-preview.5</small></h1><small>端末内で処理 · アップロードなし</small></header><main>
 <div class="info"><p id="notice" role="status">左にファイルを落としてください。</p><label id="chooseWrap" hidden><span id="chooseLabel">区切り</span> <select id="choose"></select></label></div>
-<div class="panes"><section class="pane" id="left"><div class="bar"><h2>元の表</h2><div><button id="company" disabled>会社名だけ伏せる</button> <button id="pick">ファイルを選ぶ</button></div><input type="file" id="file" accept=".csv,.tsv,.xlsx,text/csv,text/tab-separated-values,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></div><div class="start-mode" role="group" aria-label="列の初期状態"><span>列の初期状態</span><button type="button" id="startHide" aria-pressed="false">すべて伏せる</button><button type="button" id="startKeep" aria-pressed="true">すべて残す</button></div><div id="source" class="scroll"><div class="blank"><strong>ここにドラッグ＆ドロップ</strong><p>Excel（.xlsx）・CSV・TSV</p></div></div></section>
-<div class="center"><button id="mask" class="primary mask-action" type="button" aria-label="マスクして右に結果を表示" disabled><span>マスク</span><span class="mask-arrow" aria-hidden="true">→</span></button></div><section class="pane"><div class="bar"><h2>マスク結果</h2><div><button id="save" disabled>ダウンロード</button></div></div><div id="result" class="scroll"><div class="blank">「マスク」を押すと、ここに結果が出ます。</div></div></section></div></main>
+<div class="panes"><section class="pane" id="left"><div class="bar"><h2>元の表</h2><div><button id="company" disabled>会社名だけ伏せる</button> <button id="pick">ファイルを選ぶ</button></div><input type="file" id="file" accept=".csv,.tsv,.xlsx,text/csv,text/tab-separated-values,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></div><div class="start-mode" role="group" aria-label="列の初期状態"><span>列の初期状態</span><button type="button" id="startHide" aria-pressed="false">すべて伏せる</button><button type="button" id="startKeep" aria-pressed="true">すべて残す</button></div><div id="source" class="scroll"><div class="blank"><strong>ここに元ファイルをドロップ</strong><p>Excel（.xlsx）・CSV・TSV</p></div></div><div id="restoredArea" hidden><div class="start-mode"><strong>復元結果（元データを含みます）</strong><button id="saveRestored" type="button" disabled>復元CSVを保存</button></div><div id="restored" class="scroll"></div></div></section>
+<div class="center"><button id="mask" class="primary mask-action" type="button" aria-label="マスクして右に結果を表示" disabled><span>マスク</span><span class="mask-arrow" aria-hidden="true">→</span></button><button id="restore" class="mask-action" type="button" disabled><span class="mask-arrow" aria-hidden="true">←</span><span>元に戻す</span></button></div><section class="pane" id="right"><div class="bar"><h2 id="rightTitle">マスク結果</h2><button id="save" type="button" disabled>マスクCSVを保存</button></div><div class="start-mode" id="returnBar"><button id="pickReturn" type="button" disabled>AIのCSVを選ぶ</button><span>ここにドロップもできます</span><input id="returnFile" type="file" accept=".csv,text/csv" hidden></div><div id="result" class="scroll"><div class="blank">「マスク」を押すと、ここに結果が出ます。</div></div></section></div></main>
 <footer>「列の初期状態」を切り替えると全列に適用されます。左の赤は伏せる予定、右の赤は置き換え済み。ダウンロード前に右の表を確認してください。</footer><script>
 // Dependency-free masking core; untrusted strings are data only.
 const LIMITS={"file":5242880,"rows":5000,"cols":128,"cells":150000,"cell":32000,"copy":100000,"answer":250000,"inflate":52428800,"xml":8388608,"ms":15000};
@@ -894,24 +894,49 @@ function candidates(raw,ext){
 function csvSafe(s){if(/^[\s\u200b\uFEFF]*[=+@\u2212-]/u.test(s)&&!/^[+-]?\d+(?:\.\d+)?$/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'}
 function renderCell(c,date1904){if(c?.formula&&!c.value)return "（計算結果なし）";if(c?.kind==="date"){try{return dateValue(c,date1904)||c.value}catch{}}return c?.value??""}
 function buildMask(rows,flags,knownHeader){
- let hit=0;const aliases=new Map();
+ let hit=0;const aliases=new Map(), mapping=new Map();
+ const prefix="MASK_"+Array.from(crypto.getRandomValues(new Uint8Array(8)),v=>v.toString(16).padStart(2,"0")).join("")+"_";
+ const token=(key,value)=>{
+  if(!aliases.has(key)){const tag=prefix+(aliases.size+1);aliases.set(key,tag);mapping.set(tag,value);}
+  return aliases.get(key);
+ };
  const result=rows.map((r,i)=>r.map((v,c)=>{
-  if(i===0&&knownHeader){if(knownHeader[c]===v)return v;hit++;return "列"+(c+1)}
+  if(i===0&&knownHeader){if(knownHeader[c]===v||!v)return v;hit++;return token("H"+c,v);}
   if(!v||!flags[c])return v;
-  const key=c+"\0"+v;
-  if(!aliases.has(key))aliases.set(key,"伏字"+(aliases.size+1));
-  hit++;return aliases.get(key);
+  hit++;return token(c+"\0"+v,v);
  }));
- return {result,hit};
+ return {result,hit,mapping};
+}
+function restoreCells(rows,mapping){
+ let hit=0, unresolved=0;
+ const result=rows.map(row=>row.map(value=>{
+  if(mapping.has(value)){hit++;return mapping.get(value);}
+  if(/MASK_[0-9a-f]{16}_\d+|伏字\d+/i.test(value))unresolved++;
+  return value;
+ }));
+ return {result,hit,unresolved};
+}
+function returnedCSV(text){
+ const rows=parseCSV(text,{delimiter:",",allowSingle:true}).rows;
+ const width=rows[0]?.length;
+ if(!width||rows.some(row=>row.length!==width))throw Error("AIのCSVの列数が揃っていません。カンマ区切りで書き出し直してください。");
+ return rows.map(row=>row.map(cell=>cell.value));
 }
 const companyLabels=new Set("会社名 企業名 法人名 得意先 得意先名 取引先 取引先名 仕入先 仕入先名 販売先 販売先名 メーカー メーカー名 製造元 納入先 納入先名 サプライヤー 会社 企業 法人 vendor supplier company companyname manufacturer".split(" "));
 const companyKey=v=>v.normalize("NFKC").replace(/[\s_・-]+/g,"").toLowerCase();
 function companyFlags(header){return header.map(v=>companyLabels.has(companyKey(v)))}
 const standard=new Set("日付 時刻 時間 時間帯 会社名 取引先 顧客名 氏名 メール 品目 数量 金額 在庫数 品目コード 仕入先 備考 決済方法 合計 総売上高 純売上高 手数料 税金".split(" "));
-const state={id:0,rows:null,out:null,flags:[],startHidden:false,table:null,book:null,header:null,confirm:false};
+const state={id:0,rows:null,out:null,flags:[],startHidden:false,map:null,returnRows:null,restoreOut:null,restoreId:0,table:null,book:null,header:null,confirm:false};
 function msg(text,warn=false){get("notice").textContent=text;get("notice").classList.toggle("warn",warn)}
 function emptyPane(el,text){const d=document.createElement("div");d.className="blank";d.textContent=text;el.replaceChildren(d)}
-function clearOutput(){state.out=null;get("save").disabled=true;emptyPane(get("result"),"「マスク」を押すと、ここに結果が出ます。")}
+function resetRestored(){
+ state.restoreOut=null;get("saveRestored").disabled=true;get("restoredArea").hidden=true;get("restored").replaceChildren();
+}
+function clearOutput(){
+ state.out=null;state.map=null;state.returnRows=null;state.restoreId++;
+ get("restore").disabled=true;get("pickReturn").disabled=true;get("save").disabled=true;get("rightTitle").textContent="マスク結果";
+ resetRestored();emptyPane(get("result"),"「マスク」を押すと、ここに結果が出ます。");
+}
 function setColumnWidth(el,w){el.style.width=w+"px";el.style.minWidth=w+"px";el.style.maxWidth=w+"px"}
 function draw(target,rows,isResult=false){
  const t=document.createElement("table"), h=t.createTHead().insertRow();const labels=["行",...state.flags.map((f,i)=>"列 "+(i+1))];
@@ -994,20 +1019,66 @@ const left=get("left");
 left.ondragover=e=>{if(Array.from(e.dataTransfer?.types||[]).includes("Files")){e.preventDefault();left.classList.add("ready")}};
 left.ondragleave=e=>{if(!left.contains(e.relatedTarget))left.classList.remove("ready")};
 left.ondrop=e=>{e.preventDefault();left.classList.remove("ready");void openFile(e.dataTransfer.files[0])};
+function drawReturned(target,rows,before=null){
+ const t=document.createElement("table"), h=t.createTHead().insertRow();
+ for(const label of ["行",...rows[0].map((_,i)=>"列 "+(i+1))]){
+  const th=document.createElement("th");th.textContent=label;h.appendChild(th);
+ }
+ const body=t.createTBody();
+ rows.slice(0,500).forEach((row,i)=>{const tr=body.insertRow();tr.insertCell().textContent=String(i+1);
+  row.forEach((value,c)=>{const td=tr.insertCell();td.textContent=value;td.title=value;if(before&&value!==before[i][c])td.className="restored-cell";});
+ });
+ target.replaceChildren(t);
+}
+const right=get("right");
+right.ondragover=e=>{if(Array.from(e.dataTransfer?.types||[]).includes("Files")){e.preventDefault();right.classList.add("ready");}};
+right.ondragleave=e=>{if(!right.contains(e.relatedTarget))right.classList.remove("ready");};
+right.ondrop=e=>{e.preventDefault();right.classList.remove("ready");void openReturn(e.dataTransfer.files[0]);};
+get("pickReturn").onclick=()=>get("returnFile").click();
+get("returnFile").onchange=e=>{const file=e.target.files[0];e.target.value="";void openReturn(file);};
+async function openReturn(file){
+ if(!file)return;
+ if(!state.map){msg("先に左の元ファイルを「マスク」してください。",true);return;}
+ const id=++state.restoreId;
+ state.returnRows=null;get("restore").disabled=true;resetRestored();
+ get("rightTitle").textContent="AIのCSV";emptyPane(get("result"),"AIのCSVを読み込み中…");
+ try{
+  if(!/\.csv$/i.test(file.name)||!file.size||file.size>LIMITS.file)throw Error("右には5 MiB以内のCSVを入れてください。");
+  const bytes=new Uint8Array(await file.arrayBuffer());
+  if(id!==state.restoreId)return;
+  const rows=returnedCSV(decodeCSV(bytes).text);
+  state.returnRows=rows;drawReturned(get("result"),rows);
+  get("restore").disabled=false;
+  msg(rows.length+"行を読み込みました。「← 元に戻す」を押してください。"+(rows.length>500?" プレビューは先頭500行です。":""));
+ }catch(e){if(id!==state.restoreId)return;emptyPane(get("result"),"AIのCSVを入れ直してください。");msg(e.message,true);}
+}
 get("mask").onclick=()=>{
  if(!state.rows||state.ragged||state.confirm)return;
- const {result,hit}=buildMask(state.rows,state.flags,state.header);
- state.out=result;draw(get("result"),result,true);get("save").disabled=!hit;
- msg(hit?hit+"セルを置き換えました。残した列と見出しを確認してください。":"伏せたセルがありません。出力していません。",!hit);
+ if(!state.flags.some(Boolean)){msg("左の表で伏せたい列を選んでください。",true);return;}
+ clearOutput();const {result,hit,mapping}=buildMask(state.rows,state.flags,state.header);
+ state.out=result;state.map=hit?mapping:null;draw(get("result"),result,true);
+ get("save").disabled=!hit;get("pickReturn").disabled=!hit;
+ msg(hit?hit+"セルを置き換えました。CSVを保存し、AIが返したCSVは右へ。このタブは閉じないでください。":"伏せたセルがありません。出力していません。",!hit);
 };
-get("save").onclick=()=>{
- if(!state.out||get("save").disabled)return;
- const csv="\uFEFF"+state.out.map(r=>r.map(csvSafe).join(",")).join("\r\n")+"\r\n";
+get("restore").onclick=()=>{
+ if(!state.map||!state.returnRows)return;
+ const {result,hit,unresolved}=restoreCells(state.returnRows,state.map);
+ resetRestored();
+ if(!hit){msg("このマスク結果と一致する伏せ字がありません。元の伏せ字が残ったCSVを選んでください。",true);return;}
+ state.restoreOut=result;drawReturned(get("restored"),result,state.returnRows);
+ get("restoredArea").hidden=false;get("saveRestored").disabled=false;
+ msg(hit+"セルを復元しました。"+(unresolved?"一致しない伏せ字を含む"+unresolved+"セルはそのままです。":"")+"左下の結果を確認して保存できます。",Boolean(unresolved));
+ get("restoredArea").scrollIntoView({block:"nearest"});
+};
+function saveCSV(rows,filename){
+ const csv="\uFEFF"+rows.map(r=>r.map(csvSafe).join(",")).join("\r\n")+"\r\n";
  const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
- const a=document.createElement("a");a.href=url;a.download="マスク結果.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
-};
+ const a=document.createElement("a");a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
+}
+get("save").onclick=()=>{if(state.out&&!get("save").disabled)saveCSV(state.out,"マスク結果.csv");};
+get("saveRestored").onclick=()=>{if(state.restoreOut&&!get("saveRestored").disabled)saveCSV(state.restoreOut,"復元結果.csv");};
 for(const [a,b] of [[get("source"),get("result")],[get("result"),get("source")]])a.addEventListener("scroll",()=>{
- if(!b.querySelector("table"))return;
+ if(state.returnRows||!b.querySelector("table"))return;
  if(b.scrollTop!==a.scrollTop)b.scrollTop=a.scrollTop;
  if(b.scrollLeft!==a.scrollLeft)b.scrollLeft=a.scrollLeft;
 });
