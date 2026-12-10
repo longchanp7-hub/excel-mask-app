@@ -6,7 +6,7 @@
 <div class="center" aria-hidden="true">→</div><section class="pane"><div class="bar"><h2>マスク結果</h2><div><button id="mask" class="primary" disabled>マスク</button> <button id="save" disabled>ダウンロード</button></div></div><div id="result" class="scroll"><div class="blank">「マスク」を押すと、ここに結果が出ます。</div></div></section></div></main>
 <footer>初期設定は全列を伏せます。「会社名だけ伏せる」か、列見出しで調整できます。残した列も含め、ダウンロード前に右の表を確認してください。</footer><script>
 // Dependency-free masking core; untrusted strings are data only.
-const LIMITS={"file":5242880,"rows":5000,"cols":50,"cells":50000,"cell":32000,"copy":100000,"answer":250000,"inflate":52428800,"xml":8388608,"ms":15000};
+const LIMITS={"file":5242880,"rows":5000,"cols":128,"cells":150000,"cell":32000,"copy":100000,"answer":250000,"inflate":52428800,"xml":8388608,"ms":15000};
 const FIELDS=[
   {
     "key": "date",
@@ -873,6 +873,9 @@ function candidates(raw,ext){
  let directive=raw.match(/^sep=([,;\t])(?:\r\n|\r|\n)/i), list=directive?[directive[1]]:ext==="tsv"?["\t"]:[",","\t",";"];
  if(directive)raw=raw.slice(directive[0].length);
  const parsed=[];
+ const first=raw.split(/\r\n|\n|\r/,1)[0];
+ const wideTab=first.split("\t").length>LIMITS.cols;
+ if(wideTab&&list.includes("\t"))throw Error("タブ区切りの列数が上限（"+LIMITS.cols+"列）を超えています。カンマに切り替えず読み込みを中止しました。");
  for(const delimiter of list){try{
    const rows=parseCSV(raw,{delimiter,compat:true,allowSingle:true}).rows;
    const counts=new Map(); let n=0;
@@ -909,13 +912,14 @@ const state={id:0,rows:null,out:null,flags:[],table:null,book:null,header:null,c
 function msg(text,warn=false){get("notice").textContent=text;get("notice").classList.toggle("warn",warn)}
 function emptyPane(el,text){const d=document.createElement("div");d.className="blank";d.textContent=text;el.replaceChildren(d)}
 function clearOutput(){state.out=null;get("save").disabled=true;emptyPane(get("result"),"「マスク」を押すと、ここに結果が出ます。")}
+function setColumnWidth(el,w){el.style.width=w+"px";el.style.minWidth=w+"px";el.style.maxWidth=w+"px"}
 function draw(target,rows,isResult=false){
  const t=document.createElement("table"), h=t.createTHead().insertRow();const labels=["行",...state.flags.map((f,i)=>"列 "+(i+1))];
  labels.forEach((s,i)=>{const th=document.createElement("th");if(!isResult&&i>0){
   const b=document.createElement("button");const label=state.header?(state.rows[0][i-1]||s):s;b.title=label;b.textContent=label+(state.flags[i-1]?" · 伏せる":" · 残す");b.setAttribute("aria-pressed",String(state.flags[i-1]));b.onclick=()=>{state.flags[i-1]=!state.flags[i-1];b.textContent=label+(state.flags[i-1]?" · 伏せる":" · 残す");b.setAttribute("aria-pressed",String(state.flags[i-1]));clearOutput();msg("列の設定を変更しました。もう一度「マスク」を押してください。")};th.appendChild(b);
- }else th.textContent=s;h.appendChild(th)});
+ }else th.textContent=s;if(i>0)setColumnWidth(th,state.widths[i-1]);h.appendChild(th)});
  const body=t.createTBody();
- rows.slice(0,500).forEach((r,k)=>{const tr=body.insertRow();tr.insertCell().textContent=String(k+1);r.forEach((v,c)=>{const td=tr.insertCell();td.textContent=v;td.title=v;if(isResult&&v!==state.rows[k][c])td.className="changed"})});
+ rows.slice(0,500).forEach((r,k)=>{const tr=body.insertRow();tr.insertCell().textContent=String(k+1);r.forEach((v,c)=>{const td=tr.insertCell();td.textContent=v;td.title=v;setColumnWidth(td,state.widths[c]);if(isResult&&v!==state.rows[k][c])td.className="changed"})});
  target.replaceChildren(t);
 }
 function layout(t,date1904=false){
@@ -924,6 +928,7 @@ function layout(t,date1904=false){
  if(!n){msg("データがありません。",true);state.rows=null;get("mask").disabled=true;return}
  const rows=t.rows.map(r=>Array.from({length:n},(_,i)=>renderCell(r[i],date1904)));
  state.rows=rows;
+ state.widths=Array.from({length:n},(_,i)=>{const sizes=rows.slice(0,60).map(r=>Array.from(r[i]).reduce((width,ch)=>width+(ch.codePointAt(0)>255?14:8),0));return Math.min(310,Math.max(110,40+Math.max(...sizes)));});
  state.ragged=Boolean(t.delimiter)&&t.rows.some(r=>r.some(c=>c.value!=="")&&r.length!==n);
  state.header=rows[0].filter(v=>standard.has(v)||companyLabels.has(companyKey(v))).length>=2?rows[0].map(v=>standard.has(v)||companyLabels.has(companyKey(v))?v:null):null;
  get("company").disabled=!state.header||!companyFlags(rows[0]).some(Boolean)||state.ragged||state.confirm;
