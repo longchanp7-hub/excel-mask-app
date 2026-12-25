@@ -1,5 +1,5 @@
 // Cache only the public app shell. Never cache uploaded files or restored data.
-const CACHE = 'excel-mask-mobile-pages-shell-v1';
+const CACHE = 'excel-mask-mobile-pages-shell-v2';
 const root = new URL('./', self.registration.scope);
 const asset = path => new URL(path, root).href;
 const shell = asset('index.html');
