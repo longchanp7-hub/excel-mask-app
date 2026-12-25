@@ -306,6 +306,67 @@ def run():
             upload(path);configure(3,4,4,["org","amount"])
             data=complete("FLEX_SECRET_ORG")
             check(data["rowCount"]==1 and data["rows"][0][1]=="1500","Excel arbitrary header with blank row")
+    def mobile_finance_checks():
+        mobile=origin+PREFIX+"mobile/"
+        expected=(ROOT/"mobile/index.html").read_text(encoding="utf-8").split("<title>",1)[1].split("</title>",1)[0].replace("Excelマスク ","",1)
+        def mobile_version():
+            try:
+                req=urllib.request.Request(mobile+"?release-check=finance",headers={"Cache-Control":"no-cache"})
+                with urllib.request.urlopen(req,timeout=10) as response:
+                    return expected in response.read().decode("utf-8")
+            except urllib.error.URLError: return False
+        if published: wait(mobile_version,"matching published mobile release",timeout=150)
+        wd("POST","/url",{"url":mobile+"?release-check=finance"})
+        wait(lambda:js("return !!document.querySelector('#mask')"),"mobile entry point")
+        check(js("return document.querySelector('header h1 small').textContent")==expected,"mobile visible version "+expected)
+        for width in (390,674):
+            cdp("Emulation.setDeviceMetricsOverride",{"width":width,"height":844,"deviceScaleFactor":2,"mobile":True})
+            check(js("return document.documentElement.scrollWidth<=innerWidth+1"),"mobile finance layout "+str(width))
+        cdp("Emulation.setDeviceMetricsOverride",{"width":390,"height":844,"deviceScaleFactor":2,"mobile":True})
+        def pick_file(selector,path):
+            wd("POST","/element/"+find(selector)+"/value",{"text":str(path),"value":list(str(path))})
+        def read_rows(path):
+            with path.open("r",encoding="utf-8-sig",newline="") as f: return list(csv.reader(f))
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp=Path(tmp); cdp("Browser.setDownloadBehavior",{"behavior":"allow","downloadPath":str(tmp)})
+            sample=tmp/"synthetic-mobile-finance.csv"
+            source=[
+                ["利用日","利用先","利用金額","カード番号（下4桁）","通貨","FLEX_PRIVATE_HEADER"],
+                ["2026-12-25","FLEX_SECRET_ORG_A","100","1234","JPY","架空メモA"],
+                ["2026-12-25","FLEX_SECRET_ORG_B","50","5678","USD","架空メモB"],
+            ]
+            with sample.open("w",encoding="utf-8-sig",newline="") as f: csv.writer(f).writerows(source)
+            pick_file("#file",sample)
+            wait(lambda:js("return !document.querySelector('#mask').disabled"),"mobile synthetic file import")
+            click('[aria-label="利用先を伏せる"]')
+            click('[aria-label="カード番号（下4桁）を伏せる"]')
+            click("#mask")
+            wait(lambda:js("return !document.querySelector('#save').disabled"),"mobile masking")
+            check(js("return [...document.querySelectorAll('#result thead th')].some(x=>x.textContent==='カード番号（下4桁）')"),"mobile recognized card header displayed")
+            click("#save")
+            masked=tmp/"マスク結果.csv"
+            wait(lambda:masked.exists(),"mobile masked CSV download")
+            exported=read_rows(masked)
+            check(exported[0][3]==source[0][3] and exported[0][5].startswith("MASK_") and exported[0][-1]=="__EXCEL_MASK_ROW_ID__","mobile export keeps safe headings only")
+            check(all(secret not in masked.read_text(encoding="utf-8-sig") for secret in ["FLEX_PRIVATE_HEADER","FLEX_SECRET_ORG_A","FLEX_SECRET_ORG_B"]) and all(exported[i][3]!=source[i][3] for i in (1,2)),"mobile exported identifiers are masked")
+            check([exported[1][2],exported[2][2]]==["100","50"],"mobile export preserves amounts")
+            pick_file("#returnFile",masked)
+            wait(lambda:js("return !document.querySelector('#restore').disabled"),"mobile reselect exact saved CSV")
+            click("#restore")
+            wait(lambda:js("return !document.querySelector('#saveRestored').disabled"),"mobile verified restoration")
+            notice=js("return document.querySelector('#restoreIntegrityNotice').textContent")
+            check("伏せた列の 4セル" in notice and "金額・数量の 2セル" in notice and "その他の元列の 6セル" in notice,"mobile exclusive integrity counts")
+            click("#saveRestored")
+            restored=tmp/"復元結果.csv"
+            wait(lambda:restored.exists(),"mobile restored CSV download")
+            check(read_rows(restored)==source,"mobile restored CSV equals original synthetic values")
+            rank=tmp/"synthetic-mixed-ranking.csv"
+            with rank.open("w",encoding="utf-8-sig",newline="") as f:
+                csv.writer(f).writerows([["集計種別","対象","合計","順位","照合ID"],["曜日別","金","150","1",exported[1][-1]]])
+            pick_file("#returnFile",rank)
+            wait(lambda:js("return !document.querySelector('#restore').disabled"),"mobile synthetic mixed currency result import")
+            click("#restore")
+            check("通貨" in js("return document.querySelector('#notice').textContent") and js("return document.querySelector('#saveRestored').disabled"),"mobile mixed currency ranking cannot be saved")
     try:
         wait(lambda: http("GET","/status"),"ChromeDriver")
         result=http("POST","/session",{"capabilities":{"alwaysMatch":{"browserName":"chrome","unhandledPromptBehavior":"ignore","goog:chromeOptions":{"binary":browser_path,"args":["--headless=new","--no-sandbox","--disable-dev-shm-usage","--disable-background-networking","--disable-sync","--no-first-run","--window-size=1280,900"]},"goog:loggingPrefs":{"browser":"ALL","performance":"ALL"}}}})
@@ -334,6 +395,7 @@ def run():
             wait(preview,"published XLSX regression")
             check(no_leaks(preview()) and '"2401.5"' in preview(),"published XLSX regression")
             end()
+            mobile_finance_checks()
             check(not any("Uncaught" in e.get("message","") for e in wd("POST","/log",{"type":"browser"})),"published no uncaught JavaScript error")
             print(f"PASS {passed} published browser checks",flush=True)
             return
@@ -473,6 +535,7 @@ def run():
         navigate(origin+PREFIX+"?offline=1")
         check(js("return !!document.querySelector('#sample')"),"offline app launch")
         cdp("Network.emulateNetworkConditions",{"offline":False,"latency":0,"downloadThroughput":-1,"uploadThroughput":-1})
+        mobile_finance_checks()
         errors=wd("POST","/log",{"type":"browser"})
         # Browser may report the intentionally unavailable offline update. Unexpected JS errors fail.
         check(not any("Uncaught" in e.get("message","") for e in errors),"no uncaught browser JS errors")
